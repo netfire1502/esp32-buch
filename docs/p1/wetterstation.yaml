@@ -1,0 +1,115 @@
+# Projekt 1 – Wetterstation mit OLED
+# Buch: "ESP32 für Einsteiger", Teil II
+
+esphome:
+  name: wetterstation
+  friendly_name: Wetterstation
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+logger:
+api:
+ota:
+  - platform: esphome
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+i2c:
+  sda: GPIO21
+  scl: GPIO22
+
+one_wire:
+  - platform: gpio
+    pin: GPIO4
+
+sensor:
+  - platform: bme280_i2c
+    address: 0x76
+    update_interval: 60s
+    temperature:
+      name: "Innen Temperatur"
+      id: innen
+      filters:
+        - offset: -1.0
+    humidity:
+      name: "Innen Luftfeuchte"
+      id: feuchte
+    pressure:
+      name: "Luftdruck"
+      id: druck
+  - platform: dallas_temp
+    name: "Außen Temperatur"
+    id: aussen
+    update_interval: 60s
+  # Luftdruck-Trend: Differenz zum Wert vor 3 Stunden
+  - platform: template
+    name: "Luftdruck Trend 3h"
+    id: trend
+    unit_of_measurement: "hPa"
+    update_interval: 10min
+    lambda: |-
+      static float verlauf[18] = {0};
+      static int pos = 0, gefuellt = 0;
+      float jetzt = id(druck).state;
+      if (isnan(jetzt)) return NAN;
+      float alt = verlauf[pos];
+      verlauf[pos] = jetzt;
+      pos = (pos + 1) % 18;
+      if (gefuellt < 18) { gefuellt++; return NAN; }
+      return jetzt - alt;
+
+globals:
+  - id: seite
+    type: int
+    initial_value: "0"
+
+binary_sensor:
+  - platform: gpio
+    pin:
+      number: GPIO18
+      mode: INPUT_PULLUP
+      inverted: true
+    name: "Taster"
+    on_press:
+      - lambda: id(seite) = (id(seite) + 1) % 2;
+      - component.update: oled
+
+font:
+  - file: "gfonts://Roboto"
+    id: klein
+    size: 11
+  - file: "gfonts://Roboto@700"
+    id: gross
+    size: 24
+
+graph:
+  - id: verlauf_aussen
+    sensor: aussen
+    duration: 24h
+    width: 128
+    height: 40
+
+display:
+  - platform: ssd1306_i2c
+    id: oled
+    model: "SH1106 128x64"   # bei 0,96": "SSD1306 128x64"
+    address: 0x3C
+    update_interval: 10s
+    lambda: |-
+      if (id(seite) == 0) {
+        it.print(0, 0, id(klein), "Außen");
+        it.printf(0, 12, id(gross), "%.1f°", id(aussen).state);
+        it.print(127, 0, id(klein), TextAlign::TOP_RIGHT, "Innen");
+        it.printf(127, 12, id(gross), TextAlign::TOP_RIGHT, "%.1f°", id(innen).state);
+        float t = id(trend).state;
+        const char* pfeil = isnan(t) ? "…" : (t > 1.0 ? "steigt ↗" : (t < -1.0 ? "fällt ↘" : "stabil →"));
+        it.printf(0, 52, id(klein), "%.0f hPa %s", id(druck).state, pfeil);
+        it.printf(127, 52, id(klein), TextAlign::TOP_RIGHT, "%.0f%%", id(feuchte).state);
+      } else {
+        it.print(0, 0, id(klein), "Außen, letzte 24 h");
+        it.graph(0, 16, id(verlauf_aussen));
+      }

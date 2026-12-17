@@ -1,0 +1,4 @@
+# echte Zugangsdaten nie hochladen
+secrets.yaml
+.esphome/
+__pycache__/

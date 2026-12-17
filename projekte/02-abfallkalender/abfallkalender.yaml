@@ -1,0 +1,118 @@
+# Projekt 2 – Abfallkalender mit Farbdisplay (CYD 2,8")
+# Buch: "ESP32 für Einsteiger", Teil II
+#
+# Vorher in Home Assistant anlegen: je Tonne ein Sensor mit den Tagen bis
+# zur nächsten Abholung (siehe README.md). Die Entitätsnamen unten anpassen.
+
+esphome:
+  name: abfallkalender
+  friendly_name: Abfallkalender
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+logger:
+api:
+ota:
+  - platform: esphome
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+time:
+  - platform: homeassistant
+    id: zeit
+    on_time:
+      # nachts dunkel: 22 Uhr auf 10 %, 6 Uhr wieder volle Helligkeit
+      - hours: 22
+        minutes: 0
+        seconds: 0
+        then:
+          - light.turn_on: { id: licht, brightness: 10% }
+      - hours: 6
+        minutes: 0
+        seconds: 0
+        then:
+          - light.turn_on: { id: licht, brightness: 100% }
+
+sensor:
+  - platform: homeassistant
+    id: rest
+    entity_id: sensor.abfall_restmuell_tage
+  - platform: homeassistant
+    id: bio
+    entity_id: sensor.abfall_bio_tage
+  - platform: homeassistant
+    id: papier
+    entity_id: sensor.abfall_papier_tage
+  - platform: homeassistant
+    id: gelb
+    entity_id: sensor.abfall_gelbe_tonne_tage
+
+output:
+  - platform: ledc
+    pin: GPIO21
+    id: licht_pwm
+light:
+  - platform: monochromatic
+    output: licht_pwm
+    id: licht
+    name: "Hintergrundbeleuchtung"
+    restore_mode: ALWAYS_ON
+
+spi:
+  clk_pin: GPIO14
+  mosi_pin: GPIO13
+  miso_pin: GPIO12
+
+font:
+  - file: "gfonts://Roboto@700"
+    id: zahl
+    size: 44
+  - file: "gfonts://Roboto"
+    id: normal
+    size: 16
+  - file: "gfonts://Roboto@700"
+    id: wort
+    size: 28
+
+display:
+  - platform: ili9xxx
+    model: ILI9341
+    cs_pin: GPIO15
+    dc_pin: GPIO2
+    rotation: 90
+    # Bild gespiegelt oder Farben falsch? Probiere:
+    invert_colors: false     # Farben vertauscht? auf true stellen
+    # color_order: bgr     # Rot und Blau vertauscht?
+    color_palette: 8BIT
+    update_interval: 30s
+    lambda: |-
+      struct Tonne { const char* name; float tage; Color farbe; };
+      Tonne t[4] = {
+        {"Restmüll", id(rest).state,   Color(80, 80, 80)},
+        {"Bio",      id(bio).state,    Color(140, 80, 20)},
+        {"Papier",   id(papier).state, Color(0, 90, 200)},
+        {"Gelb",     id(gelb).state,   Color(230, 190, 0)},
+      };
+      it.fill(Color(0, 0, 0));
+      for (int i = 0; i < 4; i++) {
+        int x = (i % 2) * 160, y = (i / 2) * 120;
+        bool bald = t[i].tage <= 1;
+        // auf der gelben Kachel ist schwarze Schrift besser lesbar
+        Color schrift = (bald && i == 3) ? Color(0, 0, 0) : Color(255, 255, 255);
+        it.filled_rectangle(x + 4, y + 4, 152, 112, bald ? t[i].farbe : Color(30, 30, 30));
+        it.rectangle(x + 4, y + 4, 152, 112, t[i].farbe);
+        it.print(x + 80, y + 22, id(normal), schrift, TextAlign::CENTER, t[i].name);
+        if (isnan(t[i].tage)) {
+          it.print(x + 80, y + 70, id(normal), schrift, TextAlign::CENTER, "keine Daten");
+        } else if (t[i].tage == 0) {
+          it.print(x + 80, y + 70, id(wort), schrift, TextAlign::CENTER, "HEUTE");
+        } else if (t[i].tage == 1) {
+          it.print(x + 80, y + 70, id(wort), schrift, TextAlign::CENTER, "MORGEN");
+        } else {
+          it.printf(x + 80, y + 70, id(zahl), schrift, TextAlign::CENTER, "%.0f", t[i].tage);
+        }
+      }

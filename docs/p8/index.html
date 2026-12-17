@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Projekt 8 – ESP32 für Einsteiger</title>
+<style>
+:root{--bg:#fff;--fg:#1d1d1f;--mut:#6e6e73;--card:#f5f5f7;--code:#f0f0f2;--acc:#0a7d32;--bd:#d2d2d7}
+@media (prefers-color-scheme:dark){:root{--bg:#121212;--fg:#ececec;--mut:#a0a0a5;--card:#1e1e20;--code:#1a1a1c;--acc:#5bd17a;--bd:#3a3a3c}}
+*{box-sizing:border-box}body{margin:0;font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--fg)}
+main{max-width:860px;margin:0 auto;padding:20px 16px 60px}a{color:var(--acc)}
+h1{font-size:1.6rem;margin:.2em 0}.mut{color:var(--mut)}
+.box{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px 16px;margin:16px 0}
+.box b{display:inline-block;min-width:110px}
+.datei{margin:24px 0}.kopf{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px}
+.kopf h2{font-size:1.05rem;margin:0;flex:1;font-family:ui-monospace,Consolas,monospace;word-break:break-all}
+button,.btn{font:inherit;font-size:.95rem;padding:8px 14px;border-radius:8px;border:1px solid var(--bd);background:var(--card);color:var(--fg);cursor:pointer;text-decoration:none}
+button.haupt{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+pre{background:var(--code);border:1px solid var(--bd);border-radius:10px;padding:12px;overflow:auto;font:13px/1.45 ui-monospace,Consolas,monospace;max-height:70vh;margin:0}
+ul.liste{list-style:none;padding:0}ul.liste li{margin:10px 0}ul.liste a{display:block;background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px 16px;text-decoration:none;color:var(--fg)}
+ul.liste a strong{color:var(--acc)}footer{margin-top:40px;font-size:.85rem}
+</style><script>
+function kopieren(id, knopf){
+  const text = document.getElementById(id).textContent;
+  const fertig = () => { const alt = knopf.textContent; knopf.textContent = 'Kopiert ✓';
+                         setTimeout(() => knopf.textContent = alt, 1800); };
+  if (navigator.clipboard && window.isSecureContext) {
+    navigator.clipboard.writeText(text).then(fertig);
+  } else {
+    const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta);
+    ta.select(); document.execCommand('copy'); ta.remove(); fertig();
+  }
+}
+</script></head>
+<body><main>
+<p class="mut"><a href="../">ESP32 für Einsteiger</a> · Code zum Buch</p>
+<h1>Projekt 8 – Abfahrtsanzeige mit dem T-Display S3</h1>
+<p>Die nächsten fünf Abfahrten an deiner Haltestelle, live aus dem Internet.</p>
+<div class="box"><div><b>Kosten:</b> ca. 30 €</div><div><b>Dauer:</b> ca. 2 Stunden</div><div><b>Schwierigkeit:</b> ●●●○○ 3 von 5</div></div>
+<p class="mut">So geht’s: In ESPHome ein neues Gerät anlegen, im Editor alles markieren und durch den kopierten Code ersetzen. WLAN-Daten kommen aus deiner <code>secrets.yaml</code> (<a href="../secrets.yaml.beispiel">Vorlage</a>).</p>
+<section class="datei"><div class="kopf"><h2>abfahrtsanzeige.yaml</h2><span class="mut">ESPHome</span></div><div class="kopf"><button class="haupt" onclick="kopieren('c0', this)">Code kopieren</button><a class="btn" href="abfahrtsanzeige.yaml" download>Datei herunterladen</a></div><pre id="c0"># Projekt 8 – Abfahrtsanzeige mit dem T-Display S3
+# Buch: &quot;ESP32 für Einsteiger&quot;, Teil II
+#
+# LilyGO T-Display S3 (ESP32-S3, 1,9&quot; Farbdisplay 320 × 170).
+# Holt die nächsten Abfahrten direkt aus dem Internet – ohne Home Assistant.
+# Datenquelle: v6.vbb.transport.rest (nur Berlin und Brandenburg).
+#
+# Deine Haltestelle: Haltestellen-ID unter &quot;substitutions&quot; eintragen.
+# ID suchen: https://v6.vbb.transport.rest/locations?query=Alexanderplatz&amp;poi=false&amp;addresses=false
+# Taste unten (GPIO 14): Hintergrundbeleuchtung an/aus.
+
+substitutions:
+  halt_id: &quot;900100003&quot;            # S+U Alexanderplatz
+  halt_name: &quot;Alexanderplatz&quot;
+  anzahl: &quot;5&quot;                      # so viele Abfahrten passen aufs Display
+
+esphome:
+  name: abfahrtsanzeige
+  friendly_name: Abfahrtsanzeige
+
+esp32:
+  variant: esp32s3
+  flash_size: 16MB
+  framework:
+    type: esp-idf
+
+psram:
+  mode: octal
+  speed: 80MHz
+
+logger:
+api:
+ota:
+  - platform: esphome
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+time:
+  - platform: sntp
+    id: zeit
+    timezone: Europe/Berlin
+
+http_request:
+  timeout: 10s
+
+# --- Speicher für die Abfahrten ------------------------------------------
+globals:
+  - id: linie
+    type: std::array&lt;std::string, ${anzahl}&gt;
+  - id: ziel
+    type: std::array&lt;std::string, ${anzahl}&gt;
+  - id: abfahrt          # Abfahrtszeit als Unix-Zeitstempel (0 = leer)
+    type: std::array&lt;int64_t, ${anzahl}&gt;
+  - id: verspaetung      # in Minuten
+    type: std::array&lt;int, ${anzahl}&gt;
+  - id: ausfall
+    type: std::array&lt;bool, ${anzahl}&gt;
+  - id: letzte_daten     # millis() der letzten erfolgreichen Abfrage
+    type: uint32_t
+    initial_value: &quot;0&quot;
+
+# --- Jede Minute neue Daten holen ----------------------------------------
+interval:
+  - interval: 60s
+    then:
+      - if:
+          condition:
+            wifi.connected:
+          then:
+            - http_request.get:
+                url: &quot;https://v6.vbb.transport.rest/stops/${halt_id}/departures?results=8&amp;duration=60&amp;remarks=false&amp;linesOfStops=false&quot;
+                capture_response: true
+                max_response_buffer_size: 32768
+                on_response:
+                  then:
+                    - lambda: |-
+                        if (response-&gt;status_code != 200) {
+                          ESP_LOGW(&quot;abfahrt&quot;, &quot;HTTP-Fehler %d&quot;, response-&gt;status_code);
+                          return;
+                        }
+                        // Filter: nur die Felder, die wir brauchen, landen im Speicher
+                        JsonDocument filter;
+                        auto f = filter[&quot;departures&quot;][0];
+                        f[&quot;when&quot;] = true;
+                        f[&quot;plannedWhen&quot;] = true;
+                        f[&quot;delay&quot;] = true;
+                        f[&quot;cancelled&quot;] = true;
+                        f[&quot;direction&quot;] = true;
+                        f[&quot;line&quot;][&quot;name&quot;] = true;
+
+                        JsonDocument doc;
+                        if (deserializeJson(doc, body, DeserializationOption::Filter(filter))) {
+                          ESP_LOGW(&quot;abfahrt&quot;, &quot;JSON nicht lesbar&quot;);
+                          return;
+                        }
+
+                        int n = 0;
+                        for (JsonObject d : doc[&quot;departures&quot;].as&lt;JsonArray&gt;()) {
+                          if (n &gt;= ${anzahl}) break;
+                          const char *t = d[&quot;when&quot;] | (const char *) nullptr;
+                          if (t == nullptr) t = d[&quot;plannedWhen&quot;] | &quot;&quot;;
+                          // &quot;2026-12-17T16:25:00+01:00&quot; -&gt; Unix-Zeit (Sekunden seit 1970, UTC)
+                          int J, M, T, h, mi, s, oh = 0, om = 0;
+                          char vz = &#x27;+&#x27;;
+                          if (sscanf(t, &quot;%d-%d-%dT%d:%d:%d%c%d:%d&quot;, &amp;J, &amp;M, &amp;T, &amp;h, &amp;mi, &amp;s,
+                                     &amp;vz, &amp;oh, &amp;om) &lt; 6) continue;
+                          // Tage seit 1.1.1970 (Kalenderformel, gilt ab März gezählt)
+                          J -= M &lt;= 2;
+                          int64_t tage = 365LL * J + J / 4 - J / 100 + J / 400
+                                         + (153 * (M + (M &gt; 2 ? -3 : 9)) + 2) / 5 + T - 719469;
+                          int64_t ts = tage * 86400 + h * 3600 + mi * 60 + s;
+                          int versatz = (oh * 60 + om) * 60;
+                          ts += (vz == &#x27;-&#x27;) ? versatz : -versatz;
+
+                          std::string richtung = d[&quot;direction&quot;] | &quot;&quot;;
+                          // &quot;Mitte, Memhardstr.&quot; -&gt; &quot;Memhardstr.&quot;
+                          size_t komma = richtung.find(&quot;, &quot;);
+                          if (komma != std::string::npos) richtung = richtung.substr(komma + 2);
+
+                          id(linie)[n] = d[&quot;line&quot;][&quot;name&quot;] | &quot;?&quot;;
+                          id(ziel)[n] = richtung;
+                          id(abfahrt)[n] = ts;
+                          id(verspaetung)[n] = (d[&quot;delay&quot;] | 0) / 60;
+                          id(ausfall)[n] = d[&quot;cancelled&quot;] | false;
+                          n++;
+                        }
+                        for (int i = n; i &lt; ${anzahl}; i++) id(abfahrt)[i] = 0;
+                        id(letzte_daten) = millis();
+                        id(anzeige).update();
+
+# --- Display und Beleuchtung ---------------------------------------------
+spi:
+  type: octal
+  clk_pin: GPIO8
+  data_pins: [39, 40, 41, 42, 45, 46, 47, 48]
+
+output:
+  - platform: ledc
+    id: licht_pwm
+    pin: GPIO38
+light:
+  - platform: monochromatic
+    id: licht
+    name: &quot;Hintergrundbeleuchtung&quot;
+    output: licht_pwm
+    restore_mode: RESTORE_DEFAULT_ON
+
+binary_sensor:
+  - platform: gpio
+    pin:
+      number: GPIO14
+      inverted: true
+      mode:
+        input: true
+        pullup: true
+    name: &quot;Taste&quot;
+    on_press:
+      - light.toggle: licht
+
+font:
+  - file: &quot;gfonts://Roboto@700&quot;
+    id: fett
+    size: 20
+    glyphsets: [GF_Latin_Core]
+  - file: &quot;gfonts://Roboto&quot;
+    id: normal
+    size: 20
+    glyphsets: [GF_Latin_Core]
+
+display:
+  - platform: mipi_spi
+    id: anzeige
+    model: T-DISPLAY-S3
+    rotation: 90°          # steht das Bild auf dem Kopf: 270°
+    update_interval: 15s
+    lambda: |-
+      const Color GELB(255, 200, 0), ROT(255, 70, 50), GRAU(120, 120, 120);
+      it.fill(Color(0, 0, 0));
+
+      // Kopfzeile: Haltestelle und Uhrzeit
+      it.print(6, 4, id(fett), GELB, &quot;${halt_name}&quot;);
+      auto jetzt = id(zeit).now();
+      if (jetzt.is_valid())
+        it.strftime(314, 4, id(fett), GELB, TextAlign::TOP_RIGHT, &quot;%H:%M&quot;, jetzt);
+      it.horizontal_line(0, 30, 320, GRAU);
+
+      if (id(letzte_daten) == 0 || millis() - id(letzte_daten) &gt; 5 * 60 * 1000) {
+        it.print(160, 95, id(normal), ROT, TextAlign::CENTER, &quot;Keine Daten&quot;);
+        return;
+      }
+
+      for (int i = 0; i &lt; ${anzahl}; i++) {
+        if (id(abfahrt)[i] == 0) continue;
+        int y = 36 + i * 27;
+        // Linie als gelbe Plakette
+        it.filled_rectangle(4, y, 50, 23, GELB);
+        it.print(29, y + 12, id(fett), Color(0, 0, 0), TextAlign::CENTER, id(linie)[i].c_str());
+        // Ziel, auf die verfügbare Breite gekürzt
+        std::string z = id(ziel)[i];
+        if (z.size() &gt; 20) z = z.substr(0, 19) + &quot;.&quot;;
+        it.print(62, y + 1, id(normal), Color(255, 255, 255), z.c_str());
+        // Minuten bis zur Abfahrt, Ausfall in Rot
+        if (id(ausfall)[i]) {
+          it.print(316, y + 1, id(fett), ROT, TextAlign::TOP_RIGHT, &quot;fällt aus&quot;);
+          continue;
+        }
+        int min = jetzt.is_valid() ? (int) ((id(abfahrt)[i] - (int64_t) jetzt.timestamp) / 60) : 0;
+        if (min &lt; 0) continue;   // schon abgefahren
+        Color farbe = id(verspaetung)[i] &gt;= 2 ? ROT : GELB;
+        if (min &lt;= 0) it.print(316, y + 1, id(fett), farbe, TextAlign::TOP_RIGHT, &quot;jetzt&quot;);
+        else it.printf(316, y + 1, id(fett), farbe, TextAlign::TOP_RIGHT, &quot;%d min&quot;, min);
+      }
+</pre></section>
+<footer class="mut">Quellcode und Fehlermeldungen: <a href="https://github.com/netfire1502/esp32-buch">https://github.com/netfire1502/esp32-buch</a></footer>
+</main></body></html>

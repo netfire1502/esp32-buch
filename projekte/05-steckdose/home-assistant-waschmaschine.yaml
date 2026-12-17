@@ -1,0 +1,40 @@
+# Projekt 5 – "Waschmaschine fertig" in Home Assistant
+#
+# Einfügen als Paket (configuration.yaml: homeassistant: packages: !include_dir_named packages)
+# oder die Teile einzeln über die Oberfläche anlegen.
+# Anpassen: sensor.waschmaschine_leistung und notify.mobile_app_mein_handy
+
+input_boolean:
+  waschmaschine_laeuft:
+    name: Waschmaschine läuft
+    icon: mdi:washing-machine
+
+automation:
+  - alias: Waschmaschine gestartet
+    triggers:
+      - trigger: numeric_state
+        entity_id: sensor.waschmaschine_leistung
+        above: 10
+        for: "00:02:00"
+    actions:
+      - action: input_boolean.turn_on
+        target:
+          entity_id: input_boolean.waschmaschine_laeuft
+
+  - alias: Waschmaschine fertig
+    triggers:
+      - trigger: numeric_state
+        entity_id: sensor.waschmaschine_leistung
+        below: 5
+        for: "00:05:00"
+    conditions:
+      - condition: state
+        entity_id: input_boolean.waschmaschine_laeuft
+        state: "on"
+    actions:
+      - action: notify.mobile_app_mein_handy
+        data:
+          message: "Die Wäsche ist fertig!"
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.waschmaschine_laeuft

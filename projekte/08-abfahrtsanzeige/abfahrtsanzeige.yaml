@@ -1,0 +1,213 @@
+# Projekt 8 – Abfahrtsanzeige mit dem T-Display S3
+# Buch: "ESP32 für Einsteiger", Teil II
+#
+# LilyGO T-Display S3 (ESP32-S3, 1,9" Farbdisplay 320 × 170).
+# Holt die nächsten Abfahrten direkt aus dem Internet – ohne Home Assistant.
+# Datenquelle: v6.vbb.transport.rest (nur Berlin und Brandenburg).
+#
+# Deine Haltestelle: Haltestellen-ID unter "substitutions" eintragen.
+# ID suchen: https://v6.vbb.transport.rest/locations?query=Alexanderplatz&poi=false&addresses=false
+# Taste unten (GPIO 14): Hintergrundbeleuchtung an/aus.
+
+substitutions:
+  halt_id: "900100003"            # S+U Alexanderplatz
+  halt_name: "Alexanderplatz"
+  anzahl: "5"                      # so viele Abfahrten passen aufs Display
+
+esphome:
+  name: abfahrtsanzeige
+  friendly_name: Abfahrtsanzeige
+
+esp32:
+  variant: esp32s3
+  flash_size: 16MB
+  framework:
+    type: esp-idf
+
+psram:
+  mode: octal
+  speed: 80MHz
+
+logger:
+api:
+ota:
+  - platform: esphome
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+time:
+  - platform: sntp
+    id: zeit
+    timezone: Europe/Berlin
+
+http_request:
+  timeout: 10s
+
+# --- Speicher für die Abfahrten ------------------------------------------
+globals:
+  - id: linie
+    type: std::array<std::string, ${anzahl}>
+  - id: ziel
+    type: std::array<std::string, ${anzahl}>
+  - id: abfahrt          # Abfahrtszeit als Unix-Zeitstempel (0 = leer)
+    type: std::array<int64_t, ${anzahl}>
+  - id: verspaetung      # in Minuten
+    type: std::array<int, ${anzahl}>
+  - id: ausfall
+    type: std::array<bool, ${anzahl}>
+  - id: letzte_daten     # millis() der letzten erfolgreichen Abfrage
+    type: uint32_t
+    initial_value: "0"
+
+# --- Jede Minute neue Daten holen ----------------------------------------
+interval:
+  - interval: 60s
+    then:
+      - if:
+          condition:
+            wifi.connected:
+          then:
+            - http_request.get:
+                url: "https://v6.vbb.transport.rest/stops/${halt_id}/departures?results=8&duration=60&remarks=false&linesOfStops=false"
+                capture_response: true
+                max_response_buffer_size: 32768
+                on_response:
+                  then:
+                    - lambda: |-
+                        if (response->status_code != 200) {
+                          ESP_LOGW("abfahrt", "HTTP-Fehler %d", response->status_code);
+                          return;
+                        }
+                        // Filter: nur die Felder, die wir brauchen, landen im Speicher
+                        JsonDocument filter;
+                        auto f = filter["departures"][0];
+                        f["when"] = true;
+                        f["plannedWhen"] = true;
+                        f["delay"] = true;
+                        f["cancelled"] = true;
+                        f["direction"] = true;
+                        f["line"]["name"] = true;
+
+                        JsonDocument doc;
+                        if (deserializeJson(doc, body, DeserializationOption::Filter(filter))) {
+                          ESP_LOGW("abfahrt", "JSON nicht lesbar");
+                          return;
+                        }
+
+                        int n = 0;
+                        for (JsonObject d : doc["departures"].as<JsonArray>()) {
+                          if (n >= ${anzahl}) break;
+                          const char *t = d["when"] | (const char *) nullptr;
+                          if (t == nullptr) t = d["plannedWhen"] | "";
+                          // "2026-12-17T16:25:00+01:00" -> Unix-Zeit (Sekunden seit 1970, UTC)
+                          int J, M, T, h, mi, s, oh = 0, om = 0;
+                          char vz = '+';
+                          if (sscanf(t, "%d-%d-%dT%d:%d:%d%c%d:%d", &J, &M, &T, &h, &mi, &s,
+                                     &vz, &oh, &om) < 6) continue;
+                          // Tage seit 1.1.1970 (Kalenderformel, gilt ab März gezählt)
+                          J -= M <= 2;
+                          int64_t tage = 365LL * J + J / 4 - J / 100 + J / 400
+                                         + (153 * (M + (M > 2 ? -3 : 9)) + 2) / 5 + T - 719469;
+                          int64_t ts = tage * 86400 + h * 3600 + mi * 60 + s;
+                          int versatz = (oh * 60 + om) * 60;
+                          ts += (vz == '-') ? versatz : -versatz;
+
+                          std::string richtung = d["direction"] | "";
+                          // "Mitte, Memhardstr." -> "Memhardstr."
+                          size_t komma = richtung.find(", ");
+                          if (komma != std::string::npos) richtung = richtung.substr(komma + 2);
+
+                          id(linie)[n] = d["line"]["name"] | "?";
+                          id(ziel)[n] = richtung;
+                          id(abfahrt)[n] = ts;
+                          id(verspaetung)[n] = (d["delay"] | 0) / 60;
+                          id(ausfall)[n] = d["cancelled"] | false;
+                          n++;
+                        }
+                        for (int i = n; i < ${anzahl}; i++) id(abfahrt)[i] = 0;
+                        id(letzte_daten) = millis();
+                        id(anzeige).update();
+
+# --- Display und Beleuchtung ---------------------------------------------
+spi:
+  type: octal
+  clk_pin: GPIO8
+  data_pins: [39, 40, 41, 42, 45, 46, 47, 48]
+
+output:
+  - platform: ledc
+    id: licht_pwm
+    pin: GPIO38
+light:
+  - platform: monochromatic
+    id: licht
+    name: "Hintergrundbeleuchtung"
+    output: licht_pwm
+    restore_mode: RESTORE_DEFAULT_ON
+
+binary_sensor:
+  - platform: gpio
+    pin:
+      number: GPIO14
+      inverted: true
+      mode:
+        input: true
+        pullup: true
+    name: "Taste"
+    on_press:
+      - light.toggle: licht
+
+font:
+  - file: "gfonts://Roboto@700"
+    id: fett
+    size: 20
+    glyphsets: [GF_Latin_Core]
+  - file: "gfonts://Roboto"
+    id: normal
+    size: 20
+    glyphsets: [GF_Latin_Core]
+
+display:
+  - platform: mipi_spi
+    id: anzeige
+    model: T-DISPLAY-S3
+    rotation: 90°          # steht das Bild auf dem Kopf: 270°
+    update_interval: 15s
+    lambda: |-
+      const Color GELB(255, 200, 0), ROT(255, 70, 50), GRAU(120, 120, 120);
+      it.fill(Color(0, 0, 0));
+
+      // Kopfzeile: Haltestelle und Uhrzeit
+      it.print(6, 4, id(fett), GELB, "${halt_name}");
+      auto jetzt = id(zeit).now();
+      if (jetzt.is_valid())
+        it.strftime(314, 4, id(fett), GELB, TextAlign::TOP_RIGHT, "%H:%M", jetzt);
+      it.horizontal_line(0, 30, 320, GRAU);
+
+      if (id(letzte_daten) == 0 || millis() - id(letzte_daten) > 5 * 60 * 1000) {
+        it.print(160, 95, id(normal), ROT, TextAlign::CENTER, "Keine Daten");
+        return;
+      }
+
+      for (int i = 0; i < ${anzahl}; i++) {
+        if (id(abfahrt)[i] == 0) continue;
+        int y = 36 + i * 27;
+        // Linie als gelbe Plakette
+        it.filled_rectangle(4, y, 50, 23, GELB);
+        it.print(29, y + 12, id(fett), Color(0, 0, 0), TextAlign::CENTER, id(linie)[i].c_str());
+        // Ziel, auf die verfügbare Breite gekürzt
+        std::string z = id(ziel)[i];
+        if (z.size() > 20) z = z.substr(0, 19) + ".";
+        it.print(62, y + 1, id(normal), Color(255, 255, 255), z.c_str());
+        // Minuten bis zur Abfahrt, Ausfall in Rot
+        if (id(ausfall)[i]) {
+          it.print(316, y + 1, id(fett), ROT, TextAlign::TOP_RIGHT, "fällt aus");
+          continue;
+        }
+        int min = jetzt.is_valid() ? (int) ((id(abfahrt)[i] - (int64_t) jetzt.timestamp) / 60) : 0;
+        if (min < 0) continue;   // schon abgefahren
+        Color farbe = id(verspaetung)[i] >= 2 ? ROT : GELB;
+        if (min <= 0) it.print(316, y + 1, id(fett), farbe, TextAlign::TOP_RIGHT, "jetzt");
+        else it.printf(316, y + 1, id(fett), farbe, TextAlign::TOP_RIGHT, "%d min", min);
+      }

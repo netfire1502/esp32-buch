@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Projekt 2 – ESP32 für Einsteiger</title>
+<style>
+:root{--bg:#fff;--fg:#1d1d1f;--mut:#6e6e73;--card:#f5f5f7;--code:#f0f0f2;--acc:#0a7d32;--bd:#d2d2d7}
+@media (prefers-color-scheme:dark){:root{--bg:#121212;--fg:#ececec;--mut:#a0a0a5;--card:#1e1e20;--code:#1a1a1c;--acc:#5bd17a;--bd:#3a3a3c}}
+*{box-sizing:border-box}body{margin:0;font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--fg)}
+main{max-width:860px;margin:0 auto;padding:20px 16px 60px}a{color:var(--acc)}
+h1{font-size:1.6rem;margin:.2em 0}.mut{color:var(--mut)}
+.box{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px 16px;margin:16px 0}
+.box b{display:inline-block;min-width:110px}
+.datei{margin:24px 0}.kopf{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px}
+.kopf h2{font-size:1.05rem;margin:0;flex:1;font-family:ui-monospace,Consolas,monospace;word-break:break-all}
+button,.btn{font:inherit;font-size:.95rem;padding:8px 14px;border-radius:8px;border:1px solid var(--bd);background:var(--card);color:var(--fg);cursor:pointer;text-decoration:none}
+button.haupt{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+pre{background:var(--code);border:1px solid var(--bd);border-radius:10px;padding:12px;overflow:auto;font:13px/1.45 ui-monospace,Consolas,monospace;max-height:70vh;margin:0}
+ul.liste{list-style:none;padding:0}ul.liste li{margin:10px 0}ul.liste a{display:block;background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px 16px;text-decoration:none;color:var(--fg)}
+ul.liste a strong{color:var(--acc)}footer{margin-top:40px;font-size:.85rem}
+</style><script>
+function kopieren(id, knopf){
+  const text = document.getElementById(id).textContent;
+  const fertig = () => { const alt = knopf.textContent; knopf.textContent = 'Kopiert ✓';
+                         setTimeout(() => knopf.textContent = alt, 1800); };
+  if (navigator.clipboard && window.isSecureContext) {
+    navigator.clipboard.writeText(text).then(fertig);
+  } else {
+    const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta);
+    ta.select(); document.execCommand('copy'); ta.remove(); fertig();
+  }
+}
+</script></head>
+<body><main>
+<p class="mut"><a href="../">ESP32 für Einsteiger</a> · Code zum Buch</p>
+<h1>Projekt 2 – Abfallkalender mit Farbdisplay</h1>
+<p>Zeigt auf dem CYD für jede Tonne die Tage bis zur Abholung, in der Tonnenfarbe.</p>
+<div class="box"><div><b>Kosten:</b> ca. 30 €</div><div><b>Dauer:</b> ca. 2 Stunden</div><div><b>Schwierigkeit:</b> ●●○○○ 2 von 5</div></div>
+<p class="mut">So geht’s: In ESPHome ein neues Gerät anlegen, im Editor alles markieren und durch den kopierten Code ersetzen. WLAN-Daten kommen aus deiner <code>secrets.yaml</code> (<a href="../secrets.yaml.beispiel">Vorlage</a>).</p>
+<section class="datei"><div class="kopf"><h2>abfallkalender.yaml</h2><span class="mut">ESPHome</span></div><div class="kopf"><button class="haupt" onclick="kopieren('c0', this)">Code kopieren</button><a class="btn" href="abfallkalender.yaml" download>Datei herunterladen</a></div><pre id="c0"># Projekt 2 – Abfallkalender mit Farbdisplay (CYD 2,8&quot;)
+# Buch: &quot;ESP32 für Einsteiger&quot;, Teil II
+#
+# Vorher in Home Assistant anlegen: je Tonne ein Sensor mit den Tagen bis
+# zur nächsten Abholung (siehe README.md). Die Entitätsnamen unten anpassen.
+
+esphome:
+  name: abfallkalender
+  friendly_name: Abfallkalender
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+logger:
+api:
+ota:
+  - platform: esphome
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+time:
+  - platform: homeassistant
+    id: zeit
+    on_time:
+      # nachts dunkel: 22 Uhr auf 10 %, 6 Uhr wieder volle Helligkeit
+      - hours: 22
+        minutes: 0
+        seconds: 0
+        then:
+          - light.turn_on: { id: licht, brightness: 10% }
+      - hours: 6
+        minutes: 0
+        seconds: 0
+        then:
+          - light.turn_on: { id: licht, brightness: 100% }
+
+sensor:
+  - platform: homeassistant
+    id: rest
+    entity_id: sensor.abfall_restmuell_tage
+  - platform: homeassistant
+    id: bio
+    entity_id: sensor.abfall_bio_tage
+  - platform: homeassistant
+    id: papier
+    entity_id: sensor.abfall_papier_tage
+  - platform: homeassistant
+    id: gelb
+    entity_id: sensor.abfall_gelbe_tonne_tage
+
+output:
+  - platform: ledc
+    pin: GPIO21
+    id: licht_pwm
+light:
+  - platform: monochromatic
+    output: licht_pwm
+    id: licht
+    name: &quot;Hintergrundbeleuchtung&quot;
+    restore_mode: ALWAYS_ON
+
+spi:
+  clk_pin: GPIO14
+  mosi_pin: GPIO13
+  miso_pin: GPIO12
+
+font:
+  - file: &quot;gfonts://Roboto@700&quot;
+    id: zahl
+    size: 44
+  - file: &quot;gfonts://Roboto&quot;
+    id: normal
+    size: 16
+  - file: &quot;gfonts://Roboto@700&quot;
+    id: wort
+    size: 28
+
+display:
+  - platform: ili9xxx
+    model: ILI9341
+    cs_pin: GPIO15
+    dc_pin: GPIO2
+    rotation: 90
+    # Bild gespiegelt oder Farben falsch? Probiere:
+    invert_colors: false     # Farben vertauscht? auf true stellen
+    # color_order: bgr     # Rot und Blau vertauscht?
+    color_palette: 8BIT
+    update_interval: 30s
+    lambda: |-
+      struct Tonne { const char* name; float tage; Color farbe; };
+      Tonne t[4] = {
+        {&quot;Restmüll&quot;, id(rest).state,   Color(80, 80, 80)},
+        {&quot;Bio&quot;,      id(bio).state,    Color(140, 80, 20)},
+        {&quot;Papier&quot;,   id(papier).state, Color(0, 90, 200)},
+        {&quot;Gelb&quot;,     id(gelb).state,   Color(230, 190, 0)},
+      };
+      it.fill(Color(0, 0, 0));
+      for (int i = 0; i &lt; 4; i++) {
+        int x = (i % 2) * 160, y = (i / 2) * 120;
+        bool bald = t[i].tage &lt;= 1;
+        // auf der gelben Kachel ist schwarze Schrift besser lesbar
+        Color schrift = (bald &amp;&amp; i == 3) ? Color(0, 0, 0) : Color(255, 255, 255);
+        it.filled_rectangle(x + 4, y + 4, 152, 112, bald ? t[i].farbe : Color(30, 30, 30));
+        it.rectangle(x + 4, y + 4, 152, 112, t[i].farbe);
+        it.print(x + 80, y + 22, id(normal), schrift, TextAlign::CENTER, t[i].name);
+        if (isnan(t[i].tage)) {
+          it.print(x + 80, y + 70, id(normal), schrift, TextAlign::CENTER, &quot;keine Daten&quot;);
+        } else if (t[i].tage == 0) {
+          it.print(x + 80, y + 70, id(wort), schrift, TextAlign::CENTER, &quot;HEUTE&quot;);
+        } else if (t[i].tage == 1) {
+          it.print(x + 80, y + 70, id(wort), schrift, TextAlign::CENTER, &quot;MORGEN&quot;);
+        } else {
+          it.printf(x + 80, y + 70, id(zahl), schrift, TextAlign::CENTER, &quot;%.0f&quot;, t[i].tage);
+        }
+      }
+</pre></section>
+<footer class="mut">Quellcode und Fehlermeldungen: <a href="https://github.com/netfire1502/esp32-buch">https://github.com/netfire1502/esp32-buch</a></footer>
+</main></body></html>

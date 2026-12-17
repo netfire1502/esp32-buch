@@ -1,0 +1,8 @@
+Projekt 1: https://netfire1502.github.io/esp32-buch/p1/
+Projekt 2: https://netfire1502.github.io/esp32-buch/p2/
+Projekt 3: https://netfire1502.github.io/esp32-buch/p3/
+Projekt 4: https://netfire1502.github.io/esp32-buch/p4/
+Projekt 5: https://netfire1502.github.io/esp32-buch/p5/
+Projekt 6: https://netfire1502.github.io/esp32-buch/p6/
+Projekt 7: https://netfire1502.github.io/esp32-buch/p7/
+Projekt 8: https://netfire1502.github.io/esp32-buch/p8/

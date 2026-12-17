@@ -1,0 +1,237 @@
+# Projekt 3 – Touch-Statusdisplay mit dem CYD 2,8"
+# Buch: "ESP32 für Einsteiger", Teil II
+#
+# Drei Seiten: 0 = Drucker-Status, 1 = zwei Lampen-Schaltflächen, 2 = Verlaufskurve.
+# Kurz tippen = nächste Seite, 1,5 s halten = Beleuchtung an/aus.
+# Wichtig: In Home Assistant beim ESPHome-Gerät "Geräteaktionen erlauben"
+# aktivieren, sonst können die Lampen-Schaltflächen nichts schalten.
+# Alle Entitätsnamen (sensor.drucker_..., light.schreibtisch, light.regal) anpassen.
+
+esphome:
+  name: touch-display
+  friendly_name: Touch-Display
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+logger:
+api:
+ota:
+  - platform: esphome
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+time:
+  - platform: homeassistant
+    id: zeit
+
+# --- Werte aus Home Assistant ---------------------------------------------
+sensor:
+  - platform: homeassistant
+    id: fortschritt
+    entity_id: sensor.drucker_fortschritt
+  - platform: homeassistant
+    id: restzeit
+    entity_id: sensor.drucker_restzeit
+  - platform: homeassistant
+    id: duese
+    entity_id: sensor.drucker_duesentemperatur
+
+text_sensor:
+  - platform: homeassistant
+    id: status
+    entity_id: sensor.drucker_status
+  - platform: homeassistant
+    id: auftrag
+    entity_id: sensor.drucker_auftrag
+  - platform: homeassistant
+    id: lampe1
+    entity_id: light.schreibtisch
+  - platform: homeassistant
+    id: lampe2
+    entity_id: light.regal
+
+# --- Beleuchtung ------------------------------------------------------------
+output:
+  - platform: ledc
+    pin: GPIO21
+    id: licht_pwm
+light:
+  - platform: monochromatic
+    output: licht_pwm
+    id: licht
+    name: "Hintergrundbeleuchtung"
+    restore_mode: ALWAYS_ON
+
+# --- Zwei SPI-Busse: Display und Touch --------------------------------------
+spi:
+  - id: spi_display
+    clk_pin: GPIO14
+    mosi_pin: GPIO13
+    miso_pin: GPIO12
+  - id: spi_touch
+    clk_pin: GPIO25
+    mosi_pin: GPIO32
+    miso_pin: GPIO39
+
+globals:
+  - id: seite
+    type: int
+    initial_value: "0"
+  - id: druck_start
+    type: uint32_t
+    initial_value: "0"
+  - id: lang_erledigt
+    type: bool
+    initial_value: "false"
+  - id: tx
+    type: int
+    initial_value: "0"
+  - id: ty
+    type: int
+    initial_value: "0"
+
+script:
+  - id: lampe_schalten
+    parameters:
+      entity: string
+    then:
+      - homeassistant.action:
+          action: light.toggle
+          data:
+            entity_id: !lambda return entity;
+
+touchscreen:
+  - platform: xpt2046
+    id: touch
+    spi_id: spi_touch
+    cs_pin: GPIO33
+    interrupt_pin: GPIO36
+    display: anzeige
+    calibration:
+      x_min: 280
+      x_max: 3860
+      y_min: 340
+      y_max: 3860
+    on_touch:
+      - lambda: |-
+          id(druck_start) = millis();
+          id(lang_erledigt) = false;
+          id(tx) = touch.x;
+          id(ty) = touch.y;
+    on_update:
+      - lambda: |-
+          if (!id(lang_erledigt) && millis() - id(druck_start) > 1500) {
+            id(lang_erledigt) = true;
+            auto call = id(licht).toggle();
+            call.perform();
+          }
+    on_release:
+      - lambda: |-
+          if (id(lang_erledigt)) return;
+          if (!id(licht).current_values.is_on()) {
+            auto call = id(licht).turn_on();
+            call.perform();
+            return;
+          }
+          // Seite 1: Tipp auf eine Schaltfläche schaltet die Lampe, statt zu blättern
+          if (id(seite) == 1 && id(ty) > 140) {
+            id(lampe_schalten).execute(id(tx) < 160 ? "light.schreibtisch" : "light.regal");
+            return;
+          }
+          id(seite) = (id(seite) + 1) % 3;
+          id(anzeige).update();
+
+# --- Schriften und Verlauf --------------------------------------------------
+font:
+  - file: "gfonts://Roboto"
+    id: klein
+    size: 14
+  - file: "gfonts://Roboto@700"
+    id: mittel
+    size: 20
+  - file: "gfonts://Roboto@700"
+    id: gross
+    size: 36
+
+color:
+  - id: akzent
+    red_int: 146
+    green_int: 219
+    blue_int: 0
+
+graph:
+  - id: verlauf_duese
+    duration: 1h
+    width: 300
+    height: 170
+    traces:
+      - sensor: duese
+        color: akzent
+
+# --- Display ----------------------------------------------------------------
+display:
+  - platform: ili9xxx
+    id: anzeige
+    model: ILI9341
+    spi_id: spi_display
+    cs_pin: GPIO15
+    dc_pin: GPIO2
+    rotation: 90
+    invert_colors: false
+    color_palette: 8BIT
+    update_interval: 5s
+    lambda: |-
+      // abgerundete Karte aus zwei Rechtecken und vier Kreisen
+      auto karte = [&](int x, int y, int b, int h, Color c) {
+        const int r = 8;
+        it.filled_rectangle(x + r, y, b - 2 * r, h, c);
+        it.filled_rectangle(x, y + r, b, h - 2 * r, c);
+        it.filled_circle(x + r, y + r, r, c);
+        it.filled_circle(x + b - r - 1, y + r, r, c);
+        it.filled_circle(x + r, y + h - r - 1, r, c);
+        it.filled_circle(x + b - r - 1, y + h - r - 1, r, c);
+      };
+      const Color GRAU(73, 73, 85), AKZENT(146, 219, 0), WEISS(255, 255, 255);
+      const char* titel[3] = {"Drucker", "Licht", "Düse, 1 h"};
+
+      // Kopfzeile: Titel, Seitenpunkte, Uhrzeit
+      it.fill(Color(0, 0, 0));
+      it.print(8, 4, id(klein), WEISS, titel[id(seite)]);
+      auto t = id(zeit).now();
+      if (t.is_valid()) it.strftime(312, 4, id(klein), WEISS, TextAlign::TOP_RIGHT, "%H:%M", t);
+      for (int i = 0; i < 3; i++)
+        it.filled_circle(148 + i * 12, 12, 3, i == id(seite) ? AKZENT : GRAU);
+
+      if (id(seite) == 0) {
+        karte(8, 30, 304, 110, GRAU);
+        it.print(20, 40, id(klein), WEISS, id(auftrag).state.c_str());
+        it.printf(20, 60, id(gross), AKZENT, "%.0f %%", id(fortschritt).state);
+        it.printf(300, 72, id(klein), WEISS, TextAlign::TOP_RIGHT, "noch %.0f min", id(restzeit).state);
+        float f = isnan(id(fortschritt).state) ? 0 : id(fortschritt).state;
+        int balken = (int)(280 * f / 100.0f);
+        it.filled_rectangle(20, 120, 280, 8, Color(0, 0, 0));
+        it.filled_rectangle(20, 120, balken, 8, AKZENT);
+
+        karte(8, 148, 148, 84, GRAU);
+        it.print(20, 156, id(klein), WEISS, "Düse");
+        it.printf(20, 178, id(gross), WEISS, "%.0f°", id(duese).state);
+
+        karte(164, 148, 148, 84, GRAU);
+        it.print(176, 156, id(klein), WEISS, "Status");
+        it.print(176, 184, id(mittel), WEISS, id(status).state.c_str());
+      } else if (id(seite) == 1) {
+        it.print(160, 70, id(klein), WEISS, TextAlign::CENTER, "Tippe auf eine Lampe");
+        bool an1 = id(lampe1).state == "on", an2 = id(lampe2).state == "on";
+        karte(8, 148, 148, 84, an1 ? AKZENT : GRAU);
+        it.print(82, 190, id(mittel), an1 ? Color(0, 0, 0) : WEISS, TextAlign::CENTER, "Schreibtisch");
+        karte(164, 148, 148, 84, an2 ? AKZENT : GRAU);
+        it.print(238, 190, id(mittel), an2 ? Color(0, 0, 0) : WEISS, TextAlign::CENTER, "Regal");
+      } else {
+        karte(4, 30, 312, 206, GRAU);
+        it.graph(10, 50, id(verlauf_duese));
+        it.printf(310, 36, id(klein), WEISS, TextAlign::TOP_RIGHT, "jetzt %.0f°", id(duese).state);
+      }

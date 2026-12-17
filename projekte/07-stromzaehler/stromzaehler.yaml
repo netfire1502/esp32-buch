@@ -1,0 +1,69 @@
+# Projekt 7 – Stromzähler auslesen mit optischem Lesekopf (SML)
+# Buch: "ESP32 für Einsteiger", Teil II
+#
+# Für ESP32 DevKit. Beim ESP32-C3 SuperMini: board/variant anpassen
+# und rx_pin auf GPIO20 setzen.
+# Den Faktor 0.0001 mit der Anzeige am Zähler vergleichen und ggf. anpassen.
+
+esphome:
+  name: stromzaehler
+  friendly_name: Stromzähler
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+logger:
+  # level: VERY_VERBOSE   # zeigt alle empfangenen OBIS-Codes im Log
+api:
+ota:
+  - platform: esphome
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+uart:
+  id: uart_zaehler
+  rx_pin: GPIO16
+  baud_rate: 9600
+  data_bits: 8
+  parity: NONE
+  stop_bits: 1
+
+sml:
+  id: zaehler
+  uart_id: uart_zaehler
+
+sensor:
+  - platform: sml
+    name: "Bezug gesamt"
+    sml_id: zaehler
+    obis_code: "1-0:1.8.0"
+    unit_of_measurement: kWh
+    accuracy_decimals: 3
+    device_class: energy
+    state_class: total_increasing
+    filters:
+      - multiply: 0.0001
+  # Nur bei PV-Anlage / Zweirichtungszähler:
+  - platform: sml
+    name: "Einspeisung gesamt"
+    sml_id: zaehler
+    obis_code: "1-0:2.8.0"
+    unit_of_measurement: kWh
+    accuracy_decimals: 3
+    device_class: energy
+    state_class: total_increasing
+    filters:
+      - multiply: 0.0001
+  - platform: sml
+    name: "Leistung"
+    sml_id: zaehler
+    obis_code: "1-0:16.7.0"
+    unit_of_measurement: W
+    accuracy_decimals: 0
+    device_class: power
+    state_class: measurement
+    filters:
+      - throttle_average: 10s
