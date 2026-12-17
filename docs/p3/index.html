@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="de"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Projekt 3 – ESP32 für Einsteiger</title>
+<title>Projekt 3 – ESP32 Grundlagen und Praxisbeispiele</title>
 <style>
 :root{--bg:#fff;--fg:#1d1d1f;--mut:#6e6e73;--card:#f5f5f7;--code:#f0f0f2;--acc:#0a7d32;--bd:#d2d2d7}
 @media (prefers-color-scheme:dark){:root{--bg:#121212;--fg:#ececec;--mut:#a0a0a5;--card:#1e1e20;--code:#1a1a1c;--acc:#5bd17a;--bd:#3a3a3c}}
@@ -31,13 +31,13 @@ function kopieren(id, knopf){
 }
 </script></head>
 <body><main>
-<p class="mut"><a href="../">ESP32 für Einsteiger</a> · Code zum Buch</p>
+<p class="mut"><a href="../">ESP32 Grundlagen und Praxisbeispiele</a> · Code zum Buch</p>
 <h1>Projekt 3 – Touch-Statusdisplay mit dem CYD</h1>
 <p>Bedienfeld mit drei Seiten: Status, Lampen-Schaltflächen und Verlaufskurve.</p>
 <div class="box"><div><b>Kosten:</b> ca. 30 €</div><div><b>Dauer:</b> ca. 3 Stunden</div><div><b>Schwierigkeit:</b> ●●●○○ 3 von 5</div></div>
 <p class="mut">So geht’s: In ESPHome ein neues Gerät anlegen, im Editor alles markieren und durch den kopierten Code ersetzen. WLAN-Daten kommen aus deiner <code>secrets.yaml</code> (<a href="../secrets.yaml.beispiel">Vorlage</a>).</p>
 <section class="datei"><div class="kopf"><h2>touch-display.yaml</h2><span class="mut">ESPHome</span></div><div class="kopf"><button class="haupt" onclick="kopieren('c0', this)">Code kopieren</button><a class="btn" href="touch-display.yaml" download>Datei herunterladen</a></div><pre id="c0"># Projekt 3 – Touch-Statusdisplay mit dem CYD 2,8&quot;
-# Buch: &quot;ESP32 für Einsteiger&quot;, Teil II
+# Buch: &quot;ESP32 Grundlagen und Praxisbeispiele&quot;, Teil II
 #
 # Drei Seiten: 0 = Drucker-Status, 1 = zwei Lampen-Schaltflächen, 2 = Verlaufskurve.
 # Kurz tippen = nächste Seite, 1,5 s halten = Beleuchtung an/aus.

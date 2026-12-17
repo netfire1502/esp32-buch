@@ -1,5 +1,5 @@
 # Projekt 8 – Abfahrtsanzeige mit dem T-Display S3
-# Buch: "ESP32 für Einsteiger", Teil II
+# Buch: "ESP32 Grundlagen und Praxisbeispiele", Teil II
 #
 # LilyGO T-Display S3 (ESP32-S3, 1,9" Farbdisplay 320 × 170).
 # Holt die nächsten Abfahrten direkt aus dem Internet – ohne Home Assistant.

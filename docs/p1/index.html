@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="de"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Projekt 1 – ESP32 für Einsteiger</title>
+<title>Projekt 1 – ESP32 Grundlagen und Praxisbeispiele</title>
 <style>
 :root{--bg:#fff;--fg:#1d1d1f;--mut:#6e6e73;--card:#f5f5f7;--code:#f0f0f2;--acc:#0a7d32;--bd:#d2d2d7}
 @media (prefers-color-scheme:dark){:root{--bg:#121212;--fg:#ececec;--mut:#a0a0a5;--card:#1e1e20;--code:#1a1a1c;--acc:#5bd17a;--bd:#3a3a3c}}
@@ -31,14 +31,14 @@ function kopieren(id, knopf){
 }
 </script></head>
 <body><main>
-<p class="mut"><a href="../">ESP32 für Einsteiger</a> · Code zum Buch</p>
+<p class="mut"><a href="../">ESP32 Grundlagen und Praxisbeispiele</a> · Code zum Buch</p>
 <h1>Projekt 1 – Wetterstation mit OLED</h1>
 <p>Innen- und Außentemperatur, Luftfeuchte, Luftdruck und Wettertrend auf einem kleinen OLED.</p>
 <div class="box"><div><b>Kosten:</b> ca. 35 €</div><div><b>Dauer:</b> ca. 2 Stunden</div><div><b>Schwierigkeit:</b> ●●○○○ 2 von 5</div></div>
 <p class="mut">So geht’s: In ESPHome ein neues Gerät anlegen, im Editor alles markieren und durch den kopierten Code ersetzen. WLAN-Daten kommen aus deiner <code>secrets.yaml</code> (<a href="../secrets.yaml.beispiel">Vorlage</a>).</p>
 <section class="datei"><div class="kopf"><h2>Verdrahtung</h2></div><a href="verdrahtung.svg"><img src="verdrahtung.svg" alt="Verdrahtungsplan" style="width:100%;height:auto;background:#fff;border-radius:10px;border:1px solid var(--bd)"></a><p class="mut">Antippen zum Vergrößern.</p></section>
 <section class="datei"><div class="kopf"><h2>wetterstation.yaml</h2><span class="mut">ESPHome</span></div><div class="kopf"><button class="haupt" onclick="kopieren('c0', this)">Code kopieren</button><a class="btn" href="wetterstation.yaml" download>Datei herunterladen</a></div><pre id="c0"># Projekt 1 – Wetterstation mit OLED
-# Buch: &quot;ESP32 für Einsteiger&quot;, Teil II
+# Buch: &quot;ESP32 Grundlagen und Praxisbeispiele&quot;, Teil II
 
 esphome:
   name: wetterstation

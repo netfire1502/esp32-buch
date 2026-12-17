@@ -1,5 +1,5 @@
 # Projekt 0 – Bluetooth-Proxy: nur das Board
-# Buch: "ESP32 für Einsteiger", Teil II
+# Buch: "ESP32 Grundlagen und Praxisbeispiele", Teil II
 # Benötigt: ein ESP32 DevKit V1 und ein USB-Netzteil. Sonst nichts.
 
 esphome:

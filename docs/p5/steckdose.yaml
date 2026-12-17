@@ -1,5 +1,5 @@
 # Projekt 5 – Smarte Steckdose ohne Cloud
-# Buch: "ESP32 für Einsteiger", Teil II
+# Buch: "ESP32 Grundlagen und Praxisbeispiele", Teil II
 #
 # Beispiel für eine Mess-Steckdose mit ESP32-C3 und Messchip CSE7766.
 # ACHTUNG: Die Pins unterscheiden sich von Modell zu Modell! Nimm sie aus der

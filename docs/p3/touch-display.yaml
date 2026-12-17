@@ -1,5 +1,5 @@
 # Projekt 3 – Touch-Statusdisplay mit dem CYD 2,8"
-# Buch: "ESP32 für Einsteiger", Teil II
+# Buch: "ESP32 Grundlagen und Praxisbeispiele", Teil II
 #
 # Drei Seiten: 0 = Drucker-Status, 1 = zwei Lampen-Schaltflächen, 2 = Verlaufskurve.
 # Kurz tippen = nächste Seite, 1,5 s halten = Beleuchtung an/aus.

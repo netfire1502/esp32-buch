@@ -67,10 +67,10 @@ def seite(titel, inhalt, tiefe):
     return f"""<!DOCTYPE html>
 <html lang="de"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{html.escape(titel)} – ESP32 für Einsteiger</title>
+<title>{html.escape(titel)} – ESP32 Grundlagen und Praxisbeispiele</title>
 <style>{CSS}</style><script>{JS}</script></head>
 <body><main>
-<p class="mut"><a href="{zurueck}">ESP32 für Einsteiger</a> · Code zum Buch</p>
+<p class="mut"><a href="{zurueck}">ESP32 Grundlagen und Praxisbeispiele</a> · Code zum Buch</p>
 {inhalt}
 <footer class="mut">Quellcode und Fehlermeldungen: <a href="{REPO_URL}">{REPO_URL}</a></footer>
 </main></body></html>
@@ -148,7 +148,7 @@ def main():
             f'<li><a href="p{p["nr"]}/"><strong>Projekt {p["nr"]}</strong> – {html.escape(p["titel"])}'
             f'<br><span class="mut">{p["kosten"]} · {p["dauer"]} · {punkte(p["stufe"])}</span></a></li>')
 
-    start = ("<h1>ESP32 für Einsteiger – Code zum Buch</h1>"
+    start = ("<h1>ESP32 Grundlagen und Praxisbeispiele – Code zum Buch</h1>"
              "<p>Hier findest du den vollständigen, getesteten Code zu allen Projekten aus dem Buch. "
              "Jede Seite hat einen Knopf zum Kopieren und zum Herunterladen.</p>"
              f'<ul class="liste">{"".join(eintraege)}</ul>'

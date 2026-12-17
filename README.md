@@ -1,7 +1,7 @@
-# ESP32 für Einsteiger – Code zum Buch
+# ESP32 Grundlagen und Praxisbeispiele – Code zum Buch
 
 Hier liegt der vollständige Code zu allen neun Projekten aus dem Buch
-**„ESP32 für Einsteiger – Vom ersten Blinken zum eigenen Smart-Home-Display“**.
+**„ESP32 Grundlagen und Praxisbeispiele – Vom ersten Blinken zum eigenen Smart-Home-Display“**.
 
 Am bequemsten geht es über die Webseite zum Buch (QR-Code im Buch scannen):
 Dort hat jede Datei einen Knopf **„Code kopieren“** und **„Datei herunterladen“**.

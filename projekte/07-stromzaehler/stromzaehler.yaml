@@ -1,5 +1,5 @@
 # Projekt 7 – Stromzähler auslesen mit optischem Lesekopf (SML)
-# Buch: "ESP32 für Einsteiger", Teil II
+# Buch: "ESP32 Grundlagen und Praxisbeispiele", Teil II
 #
 # Für ESP32 DevKit. Beim ESP32-C3 SuperMini: board/variant anpassen
 # und rx_pin auf GPIO20 setzen.

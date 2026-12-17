@@ -1,5 +1,5 @@
 # Projekt 2 – Abfallkalender mit Farbdisplay (CYD 2,8")
-# Buch: "ESP32 für Einsteiger", Teil II
+# Buch: "ESP32 Grundlagen und Praxisbeispiele", Teil II
 #
 # Vorher in Home Assistant anlegen: je Tonne ein Sensor mit den Tagen bis
 # zur nächsten Abholung (siehe README.md). Die Entitätsnamen unten anpassen.

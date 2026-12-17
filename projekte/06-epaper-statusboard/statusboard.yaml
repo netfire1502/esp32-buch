@@ -1,5 +1,5 @@
 # Projekt 6 – E-Paper-Statusboard (2,9" Waveshare)
-# Buch: "ESP32 für Einsteiger", Teil II
+# Buch: "ESP32 Grundlagen und Praxisbeispiele", Teil II
 #
 # Entitätsnamen (sensor.aussen_temperatur, weather.forecast_home, calendar.familie,
 # binary_sensor.alle_fenster) an dein Home Assistant anpassen.
