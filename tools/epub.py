@@ -138,6 +138,9 @@ def bauen():
     md = md.replace("im Maßstab 1:1\\]", "(im gedruckten Buch im Maßstab 1:1)\\]")
     md = md.replace("in Originalgröße. Leg dein Board einfach auf die Seite, dann siehst du sofort, welches du vor dir hast.",
                     "im Größenvergleich. Im gedruckten Buch sind sie in Originalgröße abgebildet.")
+    # Das eBook hat keine eigene ISBN: Platzhalterzeile entfernen; eine echte ISBN gilt nur fürs Taschenbuch
+    md = re.sub(r"^\*\*ISBN:\*\* \\\[ISBN eintragen\\\]\s*$\n?", "", md, flags=re.M)
+    md = re.sub(r"^\*\*ISBN:\*\* (?=\d)", "**ISBN der Taschenbuchausgabe:** ", md, flags=re.M)
     bildliste, kapitel = {}, []  # kapitel: (datei, titel, xhtml, ebene)
 
     for idx, t in enumerate(zerlegen(md)):
