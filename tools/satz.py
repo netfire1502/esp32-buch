@@ -1,0 +1,245 @@
+"""Buchsatz: Manuskript (Markdown-Export) -> gestaltetes PDF im Format 17 x 24 cm.
+
+Aufruf:  python tools/satz.py [satz/manuskript.md]
+Ergebnis: satz/buch.html und satz/ESP32-Grundlagen-und-Praxisbeispiele.pdf
+Zwei Durchgänge: der erste ermittelt die Seitenzahlen für das Inhaltsverzeichnis.
+"""
+import html, re, subprocess, sys
+from pathlib import Path
+import markdown
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tools"))
+from projekte import PROJEKTE  # noqa: E402
+
+TITEL = "ESP32 Grundlagen und Praxisbeispiele"
+WEB = "netfire1502.github.io/esp32-buch"
+EDGE = r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
+SATZ = ROOT / "satz"
+PDF = SATZ / "ESP32-Grundlagen-und-Praxisbeispiele.pdf"
+PRJ = {p["nr"]: p for p in PROJEKTE}
+
+CSS = r"""
+@page { size: 170mm 240mm; margin: 18mm 16mm 20mm 18mm;
+  @bottom-center { content: counter(page); font: 9pt 'Segoe UI', sans-serif; color: #777; } }
+@page leer { @bottom-center { content: none; } }
+@page teil { margin: 0; @bottom-center { content: none; } }
+html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body { font: 10pt/1.5 Cambria, Georgia, serif; color: #222; margin: 0; hyphens: auto; }
+h1, h2, h3, h4, .marke, .toc, th, .kopf { font-family: 'Segoe UI', Arial, sans-serif; }
+h3 { font-size: 12pt; color: #1f6f43; margin: 1.3em 0 .4em; break-after: avoid; }
+h4 { font-size: 10.5pt; margin: 1em 0 .3em; break-after: avoid; }
+p { margin: 0 0 .65em; orphans: 3; widows: 3; }
+ul, ol { margin: 0 0 .7em; padding-left: 1.3em; }
+li { margin-bottom: .2em; }
+code { font: 8.6pt Consolas, monospace; background: #f1f1ee; padding: 0 .2em; border-radius: 2px; }
+pre { background: #f6f6f3; border-left: 3px solid #1f6f43; padding: 2.5mm 3mm; margin: .4em 0 1em;
+      white-space: pre-wrap; word-break: break-word; font-size: 8.2pt; line-height: 1.35; }
+pre code { background: none; padding: 0; font-size: inherit; }
+table { border-collapse: collapse; width: 100%; margin: .5em 0 1em; font-size: 9pt; break-inside: avoid; }
+th { background: #1f6f43; color: #fff; font-weight: 600; text-align: left; padding: 1.6mm 2mm; font-size: 8.8pt; }
+td { border-bottom: 1px solid #ddd; padding: 1.4mm 2mm; vertical-align: top; }
+tr:nth-child(even) td { background: #f6f8f6; }
+blockquote { margin: .6em 0 1em; padding: 2.5mm 4mm; background: #eef5f0; border-left: 3px solid #1f6f43; }
+blockquote p:last-child { margin-bottom: 0; }
+.hinweis { padding: 2.5mm 4mm; border-radius: 2px; break-inside: avoid; }
+.achtung { background: #fdf0e6; border-left: 3px solid #d9711c; }
+.tipp { background: #eef5f0; border-left: 3px solid #1f6f43; }
+figure { margin: .6em 0 1.2em; break-inside: avoid; text-align: center; }
+figure img { width: 100%; }
+figcaption { font: 8.5pt 'Segoe UI', sans-serif; color: #666; margin-top: 1.5mm; }
+img.kasten { width: 100%; margin: .4em 0 1.2em; break-inside: avoid; }
+a { color: #1f6f43; text-decoration: none; }
+.neu { break-before: page; }
+/* Titelseite */
+.titel { page: leer; height: 200mm; display: flex; flex-direction: column; justify-content: space-between; }
+.titel .oben { border-top: 6mm solid #1f6f43; padding-top: 14mm; }
+.titel h1 { font-size: 30pt; line-height: 1.12; margin: 0; color: #1a1a1a; }
+.titel .sub { font: 12pt 'Segoe UI', sans-serif; color: #1f6f43; margin-top: 6mm; }
+.titel .unten { font: 9.5pt 'Segoe UI', sans-serif; color: #555; border-top: 1px solid #ccc; padding-top: 3mm; }
+/* Inhaltsverzeichnis */
+.toc { page: leer; font-size: 9.6pt; }
+.toc h2 { font-size: 20pt; margin: 0 0 6mm; }
+.toc .z { display: flex; align-items: baseline; margin: 1.1mm 0; }
+.toc .z .t { flex: 0 1 auto; }
+.toc .z .f { flex: 1; border-bottom: 1px dotted #aaa; margin: 0 2mm; transform: translateY(-1mm); }
+.toc .z .s { flex: 0 0 auto; color: #1f6f43; font-weight: 600; }
+.toc .teil { font-weight: 700; color: #1f6f43; margin-top: 4mm; text-transform: uppercase; font-size: 9pt; letter-spacing: .06em; }
+.toc .unter { padding-left: 5mm; }
+/* Teil-Trennseiten */
+.teilseite { page: teil; background: #1f6f43; color: #fff; margin: 0;
+  padding: 55mm 20mm 0 20mm; height: 240mm; box-sizing: border-box; overflow: hidden; }
+.teilseite .nr { font: 600 13pt 'Segoe UI', sans-serif; letter-spacing: .25em; text-transform: uppercase; opacity: .8; }
+.teilseite h1 { font-size: 34pt; margin: 3mm 0 10mm; }
+.teilseite ul { list-style: none; padding: 0; font: 10.5pt/1.9 'Segoe UI', sans-serif; border-top: 1px solid rgba(255,255,255,.4); padding-top: 4mm; }
+/* Kapitelkopf */
+.kopf { border-bottom: 2px solid #1f6f43; margin: 0 0 6mm; padding: 8mm 0 3mm; }
+.kopf .marke { font: 600 9.5pt 'Segoe UI', sans-serif; letter-spacing: .2em; text-transform: uppercase; color: #1f6f43; }
+.kopf h2 { font-size: 21pt; line-height: 1.15; margin: 1.5mm 0 0; }
+/* Projektkopf */
+.pkopf { background: #1f6f43; color: #fff; margin: 0 0 6mm; padding: 5mm 6mm; border-radius: 2px; display: flex; gap: 5mm; align-items: center; }
+.pkopf .pnr { font: 700 30pt/1 'Segoe UI', sans-serif; opacity: .9; min-width: 14mm; text-align: center; }
+.pkopf .marke { font: 600 8.5pt 'Segoe UI', sans-serif; letter-spacing: .22em; text-transform: uppercase; opacity: .8; }
+.pkopf h2 { font: 600 17pt/1.2 'Segoe UI', sans-serif; margin: 1mm 0 0; }
+.weblink { font: 8.8pt 'Segoe UI', sans-serif; color: #555; border-top: 1px dotted #aaa; padding-top: 2mm; margin-top: 4mm; }
+.marker { position: absolute; font-size: 2pt; color: #fff; }
+"""
+
+
+def md2html(text):
+    h = markdown.markdown(text, extensions=["tables", "fenced_code", "sane_lists"])
+    # Hinweis-Kästen
+    h = re.sub(r"<p><strong>(Achtung|Wichtig|Vorsicht)(:?)</strong>", r'<p class="hinweis achtung"><strong>\1\2</strong>', h)
+    h = re.sub(r"<p><strong>(Tipp|Faustregel|Hinweis|Strombudget)(:?)</strong>", r'<p class="hinweis tipp"><strong>\1\2</strong>', h)
+    return h
+
+
+def zerlegen(md):
+    """Teilt das Manuskript an Überschriften der Ebenen 1 und 2 (Code-Blöcke ausgenommen)."""
+    teile, akt, fence = [], None, False
+    for zeile in md.splitlines():
+        if zeile.startswith("```"):
+            fence = not fence
+        m = None if fence else re.match(r"^(#{1,2}) (.+)$", zeile)
+        if m:
+            akt = {"ebene": len(m.group(1)), "titel": m.group(2).strip(), "zeilen": []}
+            teile.append(akt)
+        elif akt is not None:
+            akt["zeilen"].append(zeile)
+    return teile
+
+
+def projekt_body(nr, text):
+    # Kasten "Projekt auf einen Blick" -> Kurzinfo-Grafik mit QR-Code
+    zeilen, out, i = text.splitlines(), [], 0
+    while i < len(zeilen):
+        if zeilen[i].startswith(">") and "Projekt auf einen Blick" in zeilen[i]:
+            while i < len(zeilen) and zeilen[i].startswith(">"):
+                i += 1
+            out.append(f"\n@@KASTEN{nr}@@\n")
+            continue
+        if zeilen[i].startswith("&#91;image:"):
+            alt = re.sub(r"^&#91;image:\s*|\\?\]$", "", zeilen[i]).strip()
+            out.append(f"\n@@BILD{nr}|{alt}@@\n")
+            i += 1
+            continue
+        out.append(zeilen[i])
+        i += 1
+    h = md2html("\n".join(out))
+    h = re.sub(r"<p>@@KASTEN(\d+)@@</p>",
+               lambda m: f'<img class="kasten" src="../kasten/projekt-{m.group(1)}.svg" alt="Kurzinfo">', h)
+    h = re.sub(r"<p>@@BILD(\d+)\|(.*?)@@</p>",
+               lambda m: f'<figure><img src="../schaltplan/projekt-{m.group(1)}.svg" alt="{m.group(2)}">'
+                         f'<figcaption>{m.group(2)}</figcaption></figure>', h)
+    h += (f'<p class="weblink">Code zum Kopieren und Herunterladen: '
+          f'<strong>{WEB}/p{nr}</strong></p>')
+    return h
+
+
+def bauen(seiten=None, marker=False):
+    md = (SATZ / "manuskript.md").read_text(encoding="utf-8")
+    teile = zerlegen(md)
+    toc, body = [], []
+    kapitel_in_teil, teil_idx = {}, None
+    for idx, t in enumerate(teile):
+        if t["ebene"] == 1 and t["titel"].startswith("Teil"):
+            teil_idx = idx
+            kapitel_in_teil[idx] = []
+        elif t["ebene"] == 2 and teil_idx is not None and not t["titel"].startswith("Bevor"):
+            kapitel_in_teil[teil_idx].append(t["titel"])
+
+    def mk(key):
+        return f'<span class="marker">@@S{key}@@</span>' if marker else ""
+
+    def seite(key):
+        return str(seiten.get(key, "")) if seiten else "00"
+
+    for idx, t in enumerate(teile):
+        titel, text = t["titel"], "\n".join(t["zeilen"])
+        key = f"{idx:03d}"
+        if t["ebene"] == 1 and idx == 0:
+            continue  # Buchtitel -> eigene Titelseite
+        if t["ebene"] == 1 and titel.startswith("Teil"):
+            nr, _, name = titel.partition(" – ")
+            liste = "".join(f"<li>{html.escape(k)}</li>" for k in kapitel_in_teil[idx])
+            body.append(f'<section class="neu teilseite">{mk(key)}<div class="nr">{html.escape(nr)}</div>'
+                        f'<h1>{html.escape(name)}</h1><ul>{liste}</ul></section>')
+            toc.append(("teil", titel, key))
+            intro = md2html(text)
+            if intro.strip():
+                body.append(f'<section class="neu"><div class="kopf"><div class="marke">{html.escape(nr)}</div>'
+                            f'<h2>So arbeitest du mit diesem Teil</h2></div>{intro}</section>')
+            continue
+        m = re.match(r"^(Kapitel|Projekt) (\d+) – (.+)$", titel)
+        if m and m.group(1) == "Projekt":
+            nr = int(m.group(2))
+            body.append(f'<section class="neu">{mk(key)}<div class="pkopf"><div class="pnr">{nr}</div><div>'
+                        f'<div class="marke">Projekt {nr}</div><h2>{html.escape(m.group(3))}</h2></div></div>'
+                        f'{projekt_body(nr, text)}</section>')
+            toc.append(("unter", f"Projekt {nr} – {m.group(3)}", key))
+            continue
+        if m:
+            marke, name = f"Kapitel {m.group(2)}", m.group(3)
+        else:
+            marke, name = ("Anhang" if titel == "Anhang" else ""), titel
+        body.append(f'<section class="neu">{mk(key)}<div class="kopf"><div class="marke">{html.escape(marke)}</div>'
+                    f'<h2>{html.escape(name)}</h2></div>{md2html(text)}</section>')
+        toc.append(("unter" if m or titel.startswith("Bevor") else "haupt", titel, key))
+
+    toc_html = []
+    for art, titel, key in toc:
+        if art == "teil":
+            toc_html.append(f'<div class="z teil"><span class="t">{html.escape(titel)}</span>'
+                            f'<span class="f"></span><span class="s">{seite(key)}</span></div>')
+        else:
+            cls = "z unter" if art == "unter" else "z"
+            toc_html.append(f'<div class="{cls}"><span class="t">{html.escape(titel)}</span>'
+                            f'<span class="f"></span><span class="s">{seite(key)}</span></div>')
+
+    titelseite = (f'<section class="titel"><div class="oben"><h1>{TITEL.replace(" Grundlagen", "<br>Grundlagen")}</h1>'
+                  f'<div class="sub">Vom ersten Blinken bis zum eigenen Smart-Home-Gerät – mit 9 Praxisprojekten</div></div>'
+                  f'<div class="unten">Code, Verdrahtung und Downloads zu allen Projekten: <strong>{WEB}</strong></div></section>')
+    doc = (f'<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><title>{TITEL}</title>'
+           f'<style>{CSS}</style></head><body>{titelseite}'
+           f'<section class="neu toc"><h2>Inhalt</h2>{"".join(toc_html)}</section>'
+           f'{"".join(body)}</body></html>')
+    out = SATZ / "buch.html"
+    out.write_text(doc, encoding="utf-8")
+    return out
+
+
+def drucken(html_datei, pdf):
+    import tempfile, time
+    profil = tempfile.mkdtemp(prefix="satz-edge-")
+    if pdf.exists():
+        pdf.unlink()
+    r = subprocess.run([EDGE, "--headless=new", "--disable-gpu", "--no-pdf-header-footer", f"--user-data-dir={profil}",
+                    "--print-to-pdf-no-header", f"--print-to-pdf={pdf}", "--virtual-time-budget=8000",
+                    html_datei.as_uri()], capture_output=True, text=True, timeout=180)
+    for _ in range(60):
+        if pdf.exists() and pdf.stat().st_size > 0:
+            time.sleep(1)
+            return
+        time.sleep(1)
+    raise RuntimeError(f"Kein PDF erzeugt: {r.returncode} {r.stderr[-800:]}")
+
+
+def seiten_ermitteln(pdf):
+    import pypdfium2 as pdfium
+    d, gefunden = pdfium.PdfDocument(str(pdf)), {}
+    for i in range(len(d)):
+        txt = d[i].get_textpage().get_text_range()
+        for key in re.findall(r"@@S(\d{3})@@", txt):
+            gefunden.setdefault(key, i + 1)
+    d.close()
+    return gefunden
+
+
+if __name__ == "__main__":
+    tmp = SATZ / "_durchgang1.pdf"
+    drucken(bauen(marker=True), tmp)
+    seiten = seiten_ermitteln(tmp)
+    tmp.unlink()
+    drucken(bauen(seiten=seiten), PDF)
+    import pypdfium2 as pdfium
+    print(f"{PDF.name}: {len(pdfium.PdfDocument(str(PDF)))} Seiten, {len(seiten)} Einträge im Inhalt")
