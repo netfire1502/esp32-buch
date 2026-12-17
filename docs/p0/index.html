@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Projekt 0 – ESP32 für Einsteiger</title>
+<style>
+:root{--bg:#fff;--fg:#1d1d1f;--mut:#6e6e73;--card:#f5f5f7;--code:#f0f0f2;--acc:#0a7d32;--bd:#d2d2d7}
+@media (prefers-color-scheme:dark){:root{--bg:#121212;--fg:#ececec;--mut:#a0a0a5;--card:#1e1e20;--code:#1a1a1c;--acc:#5bd17a;--bd:#3a3a3c}}
+*{box-sizing:border-box}body{margin:0;font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--fg)}
+main{max-width:860px;margin:0 auto;padding:20px 16px 60px}a{color:var(--acc)}
+h1{font-size:1.6rem;margin:.2em 0}.mut{color:var(--mut)}
+.box{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px 16px;margin:16px 0}
+.box b{display:inline-block;min-width:110px}
+.datei{margin:24px 0}.kopf{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px}
+.kopf h2{font-size:1.05rem;margin:0;flex:1;font-family:ui-monospace,Consolas,monospace;word-break:break-all}
+button,.btn{font:inherit;font-size:.95rem;padding:8px 14px;border-radius:8px;border:1px solid var(--bd);background:var(--card);color:var(--fg);cursor:pointer;text-decoration:none}
+button.haupt{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+pre{background:var(--code);border:1px solid var(--bd);border-radius:10px;padding:12px;overflow:auto;font:13px/1.45 ui-monospace,Consolas,monospace;max-height:70vh;margin:0}
+ul.liste{list-style:none;padding:0}ul.liste li{margin:10px 0}ul.liste a{display:block;background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px 16px;text-decoration:none;color:var(--fg)}
+ul.liste a strong{color:var(--acc)}footer{margin-top:40px;font-size:.85rem}
+</style><script>
+function kopieren(id, knopf){
+  const text = document.getElementById(id).textContent;
+  const fertig = () => { const alt = knopf.textContent; knopf.textContent = 'Kopiert ✓';
+                         setTimeout(() => knopf.textContent = alt, 1800); };
+  if (navigator.clipboard && window.isSecureContext) {
+    navigator.clipboard.writeText(text).then(fertig);
+  } else {
+    const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta);
+    ta.select(); document.execCommand('copy'); ta.remove(); fertig();
+  }
+}
+</script></head>
+<body><main>
+<p class="mut"><a href="../">ESP32 für Einsteiger</a> · Code zum Buch</p>
+<h1>Projekt 0 – Bluetooth-Proxy – nur das Board</h1>
+<p>Das nackte ESP32 als Bluetooth-Verstärker für Home Assistant, mit LED, BOOT-Taste und Touch-Pin.</p>
+<div class="box"><div><b>Kosten:</b> ca. 10 €</div><div><b>Dauer:</b> ca. 30 Minuten</div><div><b>Schwierigkeit:</b> ●○○○○ 1 von 5</div></div>
+<p class="mut">So geht’s: In ESPHome ein neues Gerät anlegen, im Editor alles markieren und durch den kopierten Code ersetzen. WLAN-Daten kommen aus deiner <code>secrets.yaml</code> (<a href="../secrets.yaml.beispiel">Vorlage</a>).</p>
+<section class="datei"><div class="kopf"><h2>bluetooth-proxy.yaml</h2><span class="mut">ESPHome</span></div><div class="kopf"><button class="haupt" onclick="kopieren('c0', this)">Code kopieren</button><a class="btn" href="bluetooth-proxy.yaml" download>Datei herunterladen</a></div><pre id="c0"># Projekt 0 – Bluetooth-Proxy: nur das Board
+# Buch: &quot;ESP32 für Einsteiger&quot;, Teil II
+# Benötigt: ein ESP32 DevKit V1 und ein USB-Netzteil. Sonst nichts.
+
+esphome:
+  name: bt-proxy
+  friendly_name: Bluetooth-Proxy
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf          # Pflicht für den Bluetooth-Proxy
+
+logger:
+api:
+ota:
+  - platform: esphome
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+# --- 1. Bluetooth-Proxy ---------------------------------------------
+# Leitet Bluetooth-Geräte in der Nähe (Thermometer, Pflanzensensoren,
+# Zahnbürsten, Schlösser ...) an Home Assistant weiter.
+esp32_ble_tracker:
+  scan_parameters:
+    active: true
+
+bluetooth_proxy:
+  active: true
+
+# --- 2. Die blaue LED auf dem Board (GPIO 2) ------------------------
+output:
+  - platform: gpio
+    pin: GPIO2
+    id: led_pin
+
+light:
+  - platform: binary
+    name: &quot;Board-LED&quot;
+    id: led
+    output: led_pin
+
+# --- 3. Die BOOT-Taste auf dem Board (GPIO 0) -----------------------
+binary_sensor:
+  - platform: gpio
+    name: &quot;BOOT-Taste&quot;
+    pin:
+      number: GPIO0
+      inverted: true
+      mode:
+        input: true
+        pullup: true
+    filters:
+      - delayed_on: 20ms
+    on_press:
+      - light.toggle: led
+
+# --- 4. Touch-Pin: einfach den Pin D4 mit dem Finger berühren --------
+  - platform: esp32_touch
+    name: &quot;Touch D4&quot;
+    pin: GPIO4
+    threshold: 1000        # siehe Buch: Schwellwert mit setup_mode ermitteln
+    on_press:
+      - light.turn_on: led
+    on_release:
+      - light.turn_off: led
+
+esp32_touch:
+  setup_mode: false        # auf true stellen, um die Rohwerte im Log zu sehen
+
+# --- 5. Zustand des Boards ------------------------------------------
+sensor:
+  - platform: wifi_signal
+    name: &quot;WLAN-Signal&quot;
+    update_interval: 60s
+  - platform: uptime
+    name: &quot;Laufzeit&quot;
+    update_interval: 60s
+
+text_sensor:
+  - platform: wifi_info
+    ip_address:
+      name: &quot;IP-Adresse&quot;
+
+button:
+  - platform: restart
+    name: &quot;Neustart&quot;
+</pre></section>
+<footer class="mut">Quellcode und Fehlermeldungen: <a href="https://github.com/netfire1502/esp32-buch">https://github.com/netfire1502/esp32-buch</a></footer>
+</main></body></html>

@@ -1,6 +1,15 @@
 """Stammdaten aller Projekte – eine Quelle für Webseite, QR-Codes und Infokästen."""
 
 PROJEKTE = [
+    dict(nr=0, ordner="00-bluetooth-proxy", titel="Bluetooth-Proxy – nur das Board",
+         kurz="Das nackte ESP32 als Bluetooth-Verstärker für Home Assistant, mit LED, BOOT-Taste und Touch-Pin.",
+         kosten="ca. 10 €", dauer="ca. 30 Minuten", stufe=1,
+         info=["Keine Zusatzteile, kein Löten",
+               "Bluetooth-Geräte überall im Haus empfangen",
+               "LED, Taste und Touch des Boards nutzen"],
+         material=["ESP32 DevKit V1", "USB-Kabel und USB-Netzteil 5 V"],
+         mehr=["Kapitel 5: Eingänge und Ausgänge", "Kapitel 8: ESPHome und Home Assistant",
+               "esphome.io: Bluetooth Proxy"]),
     dict(nr=1, ordner="01-wetterstation", titel="Wetterstation mit OLED",
          kurz="Innen- und Außentemperatur, Luftfeuchte, Luftdruck und Wettertrend auf einem kleinen OLED.",
          kosten="ca. 35 €", dauer="ca. 2 Stunden", stufe=2,

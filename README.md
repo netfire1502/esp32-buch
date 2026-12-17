@@ -1,6 +1,6 @@
 # ESP32 für Einsteiger – Code zum Buch
 
-Hier liegt der vollständige Code zu allen acht Projekten aus dem Buch
+Hier liegt der vollständige Code zu allen neun Projekten aus dem Buch
 **„ESP32 für Einsteiger – Vom ersten Blinken zum eigenen Smart-Home-Display“**.
 
 Am bequemsten geht es über die Webseite zum Buch (QR-Code im Buch scannen):
@@ -8,6 +8,7 @@ Dort hat jede Datei einen Knopf **„Code kopieren“** und **„Datei herunterl
 
 | Nr. | Projekt | Kosten | Dauer | Schwierigkeit |
 | --- | --- | --- | --- | --- |
+| 0 | [Bluetooth-Proxy – nur das Board](projekte/00-bluetooth-proxy) | ca. 10 € | 30 min | ●○○○○ |
 | 1 | [Wetterstation mit OLED](projekte/01-wetterstation) | ca. 35 € | 2 h | ●●○○○ |
 | 2 | [Abfallkalender mit Farbdisplay](projekte/02-abfallkalender) | ca. 30 € | 2 h | ●●○○○ |
 | 3 | [Touch-Statusdisplay mit dem CYD](projekte/03-touch-display) | ca. 30 € | 3 h | ●●●○○ |
