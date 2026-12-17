@@ -1,7 +1,8 @@
 """Erzeugt den Infokasten "Projekt auf einen Blick" als druckfertige SVG-Grafik.
 
-Aufbau: Kurzinfo (3 Punkte) oben, links Checkliste (Zeitaufwand, Kosten,
-Schwierigkeit) und Material, rechts "Mehr zum Thema" und das QR-Feld.
+Tabellenform: grüner Kopfbalken, darunter Zeilen mit Beschriftung links
+(Darum geht's, Zeitaufwand, Kosten, Schwierigkeit, Material, Mehr zum Thema)
+und als letzte Zeile Link und QR-Code zur Projektseite.
 """
 from html import escape
 
@@ -9,10 +10,18 @@ import qrcode
 
 B = 900                      # Breite in px (SVG-Einheiten)
 AKZENT = "#1f6f43"           # Dunkelgrün
-GRUND = "#ececec"
+HELL = "#e8f1eb"             # Beschriftungsspalte
+LINIE = "#c9d9ce"
 TEXT = "#1d1d1f"
-MUT = "#555"
+MUT = "#5a5a5a"
 FONT = "'Segoe UI', 'Helvetica Neue', Arial, sans-serif"
+
+SP = 210                     # Breite der Beschriftungsspalte
+PAD = 22                     # Innenabstand
+GR = 19                      # Grundschrift
+ZH = 27                      # Zeilenhöhe
+ERSTE = 36                   # Grundlinie der ersten Textzeile in einer Tabellenzeile
+UNTEN = 18                   # Abstand unter der letzten Textzeile
 
 
 def _umbruch(text, px, size):
@@ -31,35 +40,31 @@ def _umbruch(text, px, size):
     return zeilen
 
 
-def _t(x, y, s, size=15, weight="normal", fill=TEXT, anchor="start"):
+def _t(x, y, s, size=GR, weight="normal", fill=TEXT, anchor="start"):
     return (f'<text x="{x}" y="{y}" font-size="{size}" font-weight="{weight}" fill="{fill}" '
             f'text-anchor="{anchor}">{escape(s)}</text>')
 
 
-def _liste(x, y, eintraege, breite, size=15, zeilenhoehe=20, abstand=6):
+def _punkte(x, y, eintraege, breite, weight="normal"):
+    """Liste mit kleinen grünen Quadraten als Aufzählungszeichen; gibt (svg, neue y) zurück."""
     teile = []
     for e in eintraege:
-        for i, z in enumerate(_umbruch(e, breite - 18, size)):
+        for i, z in enumerate(_umbruch(e, breite - 22, GR)):
             if i == 0:
-                teile.append(_t(x, y, "»", size, "bold", AKZENT))
-            teile.append(_t(x + 16, y, z, size))
-            y += zeilenhoehe
-        y += abstand
+                teile.append(f'<rect x="{x}" y="{y - 11}" width="8" height="8" fill="{AKZENT}"/>')
+            teile.append(_t(x + 20, y, z, GR, weight))
+            y += ZH
     return "".join(teile), y
 
 
-def _icon(art, cx, cy, r=21):
+def _icon(art, cx, cy, r=15):
     s = [f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="{AKZENT}"/>']
     if art == "uhr":
-        s.append(f'<circle cx="{cx}" cy="{cy}" r="{r - 6}" fill="none" stroke="#fff" stroke-width="2.5"/>'
-                 f'<path d="M{cx} {cy - 9} V{cy} L{cx + 7} {cy + 5}" fill="none" stroke="#fff" '
-                 f'stroke-width="2.5" stroke-linecap="round"/>')
+        s.append(f'<circle cx="{cx}" cy="{cy}" r="{r - 4.5}" fill="none" stroke="#fff" stroke-width="2"/>'
+                 f'<path d="M{cx} {cy - 6.5} V{cy} L{cx + 5} {cy + 3.5}" fill="none" stroke="#fff" '
+                 f'stroke-width="2" stroke-linecap="round"/>')
     elif art == "euro":
-        s.append(_t(cx, cy + 8, "€", 23, "bold", "#fff", "middle"))
-    else:  # Schwierigkeit: drei steigende Balken
-        for i, h in enumerate((7, 12, 17)):
-            x = cx - 10 + i * 8
-            s.append(f'<rect x="{x}" y="{cy + 9 - h}" width="5" height="{h}" rx="1" fill="#fff"/>')
+        s.append(_t(cx, cy + 6, "€", 17, "bold", "#fff", "middle"))
     return "".join(s)
 
 
@@ -68,73 +73,79 @@ def _qr(url, x, y, groesse):
     q.add_data(url)
     q.make(fit=True)
     m = q.get_matrix()
-    n = len(m)
-    z = groesse / n
+    z = groesse / len(m)
     pfad = "".join(f"M{x + c * z:.2f} {y + r * z:.2f}h{z:.2f}v{z:.2f}h{-z:.2f}z"
                    for r, zeile in enumerate(m) for c, an in enumerate(zeile) if an)
-    return (f'<rect x="{x - 6}" y="{y - 6}" width="{groesse + 12}" height="{groesse + 12}" fill="#fff"/>'
-            f'<path d="{pfad}" fill="#000"/>')
+    return f'<path d="{pfad}" fill="#000"/>'
 
 
 def svg(p, url):
     kurz_url = url.replace("https://", "").rstrip("/")
-    teile = []
+    vx = SP + PAD                      # Beginn der Wertspalte
+    vb = B - vx - PAD                  # Breite der Wertspalte
+    kopf_h = 50
+    teile, zeilen_y = [], []           # zeilen_y: (oben, unten) jeder Tabellenzeile
 
-    # Kurzinfo
-    teile.append(_t(30, 52, "Kurzinfo", 30, "bold", AKZENT))
-    y = 90
-    for punkt in p["info"]:
-        teile.append(_t(30, y, "»", 20, "bold", AKZENT))
-        teile.append(_t(50, y, punkt, 20, "bold"))
-        y += 30
-    oben = y + 18
-    spalte = 455
+    # Kopfbalken
+    teile.append(f'<rect width="{B}" height="{kopf_h}" fill="{AKZENT}"/>')
+    teile.append(_t(PAD, 33, f"PROJEKT {p['nr']}", 17, "bold", "#cfe3d6"))
+    teile.append(_t(PAD + 112, 33, "auf einen Blick", 21, "bold", "#fff"))
 
-    # linke Spalte: Checkliste
-    teile.append(_t(86, oben + 26, "Checkliste", 24, "bold"))
-    zeilen = [("uhr", "Zeitaufwand:", p["dauer"]),
-              ("euro", "Kosten:", p["kosten"]),
-              ("stufe", "Schwierigkeit:", "●" * p["stufe"] + "○" * (5 - p["stufe"]) + f"  {p['stufe']} von 5")]
-    y = oben + 66
-    for art, titel, wert in zeilen:
-        teile.append(_icon(art, 54, y + 2))
-        teile.append(_t(86, y - 2, titel, 15, "bold"))
-        teile.append(_t(86, y + 18, wert, 15))
-        y += 56
-    teile.append(f'<line x1="30" y1="{y}" x2="{spalte - 25}" y2="{y}" stroke="#999" '
-                 f'stroke-width="2" stroke-dasharray="1 5" stroke-linecap="round"/>')
-    teile.append(_t(86, y + 40, "Material", 24, "bold"))
-    material, y_links = _liste(86, y + 72, p["material"], spalte - 110)
-    teile.append(material)
+    y = kopf_h
+    inhalt = []
 
-    # rechte Spalte: Mehr zum Thema
-    x2 = spalte + 25
-    teile.append(_t(x2, oben + 26, "Mehr zum Thema", 24, "bold"))
-    mehr, y_rechts = _liste(x2, oben + 58, p["mehr"], B - x2 - 30)
-    teile.append(mehr)
+    def zeile(label, hoehe, svg_teile):
+        nonlocal y
+        zeilen_y.append((y, y + hoehe, label))
+        inhalt.append(svg_teile)
+        y += hoehe
 
-    qr_g = 112
-    hoehe = max(y_links + 10, y_rechts + qr_g + 40, oben + 330)
-    # QR-Feld unten rechts
-    qy = hoehe - qr_g - 28
-    qx = B - 30 - qr_g
-    feld_x = x2
-    teile.append(f'<rect x="{feld_x}" y="{qy - 6}" width="{qx - feld_x - 22}" height="{qr_g + 12}" '
-                 f'rx="6" fill="#fff" stroke="#bbb"/>')
-    ax = feld_x + 30
-    teile.append(f'<path d="M{ax - 7} {qy + 22} h14 v34 h12 l-19 22 l-19 -22 h12 z" fill="{MUT}"/>')
-    tx = feld_x + 64
-    teile.append(_t(tx, qy + 34, "Code und Anleitung", 15, "bold"))
-    teile.append(_t(tx, qy + 54, "zum Projekt im Web:", 15, "bold"))
+    # Darum geht's
+    oben = y
+    s, ende = _punkte(vx, oben + ERSTE, p["info"], vb, "600")
+    zeile("Darum geht’s", ende - oben - ZH + UNTEN, s)
+
+    # Zeitaufwand, Kosten, Schwierigkeit
+    h = 54
+    for art, label, wert in (("uhr", "Zeitaufwand", p["dauer"]), ("euro", "Kosten", p["kosten"])):
+        cy = y + h / 2
+        zeile(label, h, _icon(art, vx + 15, cy) + _t(vx + 44, cy + 7, wert))
+    cy = y + h / 2
+    stufe = p["stufe"]
+    kaest = "".join(
+        f'<rect x="{vx + i * 24}" y="{cy - 9}" width="18" height="18" rx="2" '
+        + (f'fill="{AKZENT}"/>' if i < stufe else f'fill="#fff" stroke="{AKZENT}" stroke-width="2"/>')
+        for i in range(5))
+    zeile("Schwierigkeit", h, kaest + _t(vx + 5 * 24 + 12, cy + 7, f"{stufe} von 5", GR, "normal", MUT))
+
+    # Material, Mehr zum Thema
+    for label, eintraege in (("Material", p["material"]), ("Mehr zum Thema", p["mehr"])):
+        oben = y
+        s, ende = _punkte(vx, oben + ERSTE, eintraege, vb)
+        zeile(label, ende - oben - ZH + UNTEN, s)
+
+    # Code und QR
+    qr_g = 118
+    oben = y
     host, _, pfad = kurz_url.partition("/")
-    for i, z in enumerate((host + "/", pfad)):
-        teile.append(_t(tx, qy + 80 + i * 18, z, 14, "bold", AKZENT))
-    teile.append(_qr(url, qx, qy, qr_g))
+    s = (_t(vx, oben + ERSTE, "Code zum Kopieren, Verdrahtung und", GR)
+         + _t(vx, oben + ERSTE + ZH, "Downloads: QR-Code scannen oder", GR)
+         + _t(vx, oben + ERSTE + 2 * ZH, "die Adresse eintippen.", GR)
+         + _t(vx, oben + ERSTE + 3 * ZH + 12, f"{host}/{pfad}", GR + 1, "bold", AKZENT)
+         + _qr(url, B - PAD - qr_g, oben + 18, qr_g))
+    zeile("Im Web", qr_g + 36, s)
 
-    # senkrechte Trennlinie
-    teile.append(f'<line x1="{spalte}" y1="{oben + 8}" x2="{spalte}" y2="{hoehe - 20}" stroke="#999" '
-                 f'stroke-width="2" stroke-dasharray="1 5" stroke-linecap="round"/>')
+    hoehe = y
+    # Hintergründe und Linien der Tabelle
+    raster = [f'<rect x="0" y="{kopf_h}" width="{SP}" height="{hoehe - kopf_h}" fill="{HELL}"/>']
+    for i, (o, u, label) in enumerate(zeilen_y):
+        if i:
+            raster.append(f'<line x1="0" y1="{o}" x2="{B}" y2="{o}" stroke="{LINIE}" stroke-width="1.5"/>')
+        raster.append(_t(PAD, o + (ERSTE if u - o > 60 else (u - o) / 2 + 7), label, GR - 1, "bold", AKZENT))
+    rahmen = (f'<rect x="1" y="1" width="{B - 2}" height="{hoehe - 2}" fill="none" '
+              f'stroke="{AKZENT}" stroke-width="2"/>')
 
     return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{B}" height="{hoehe}" '
             f'viewBox="0 0 {B} {hoehe}" font-family="{FONT}">'
-            f'<rect width="{B}" height="{hoehe}" fill="{GRUND}"/>{"".join(teile)}</svg>')
+            f'<rect width="{B}" height="{hoehe}" fill="#fff"/>{"".join(raster)}'
+            f'{"".join(teile)}{"".join(inhalt)}{rahmen}</svg>')
