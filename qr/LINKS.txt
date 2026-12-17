@@ -1,3 +1,10 @@
+Kapitel 4: https://netfire1502.github.io/esp32-buch/k4/
+Kapitel 5: https://netfire1502.github.io/esp32-buch/k5/
+Kapitel 6: https://netfire1502.github.io/esp32-buch/k6/
+Kapitel 7: https://netfire1502.github.io/esp32-buch/k7/
+Kapitel 8: https://netfire1502.github.io/esp32-buch/k8/
+Kapitel 9: https://netfire1502.github.io/esp32-buch/k9/
+Kapitel 10: https://netfire1502.github.io/esp32-buch/k10/
 Projekt 0: https://netfire1502.github.io/esp32-buch/p0/
 Projekt 1: https://netfire1502.github.io/esp32-buch/p1/
 Projekt 2: https://netfire1502.github.io/esp32-buch/p2/

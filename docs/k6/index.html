@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kapitel 6 – ESP32 Grundlagen und Praxisbeispiele</title>
+<style>
+:root{--bg:#fff;--fg:#1d1d1f;--mut:#6e6e73;--card:#f5f5f7;--code:#f0f0f2;--acc:#0a7d32;--bd:#d2d2d7}
+@media (prefers-color-scheme:dark){:root{--bg:#121212;--fg:#ececec;--mut:#a0a0a5;--card:#1e1e20;--code:#1a1a1c;--acc:#5bd17a;--bd:#3a3a3c}}
+*{box-sizing:border-box}body{margin:0;font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--fg)}
+main{max-width:860px;margin:0 auto;padding:20px 16px 60px}a{color:var(--acc)}
+h1{font-size:1.6rem;margin:.2em 0}.mut{color:var(--mut)}
+.box{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px 16px;margin:16px 0}
+.box b{display:inline-block;min-width:110px}
+.datei{margin:24px 0}.kopf{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px}
+.kopf h2{font-size:1.05rem;margin:0;flex:1;font-family:ui-monospace,Consolas,monospace;word-break:break-all}
+button,.btn{font:inherit;font-size:.95rem;padding:8px 14px;border-radius:8px;border:1px solid var(--bd);background:var(--card);color:var(--fg);cursor:pointer;text-decoration:none}
+button.haupt{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+pre{background:var(--code);border:1px solid var(--bd);border-radius:10px;padding:12px;overflow:auto;font:13px/1.45 ui-monospace,Consolas,monospace;max-height:70vh;margin:0}
+ul.liste{list-style:none;padding:0}ul.liste li{margin:10px 0}ul.liste a{display:block;background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px 16px;text-decoration:none;color:var(--fg)}
+ul.liste a strong{color:var(--acc)}footer{margin-top:40px;font-size:.85rem}
+</style><script>
+function kopieren(id, knopf){
+  const text = document.getElementById(id).textContent;
+  const fertig = () => { const alt = knopf.textContent; knopf.textContent = 'Kopiert ✓';
+                         setTimeout(() => knopf.textContent = alt, 1800); };
+  if (navigator.clipboard && window.isSecureContext) {
+    navigator.clipboard.writeText(text).then(fertig);
+  } else {
+    const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta);
+    ta.select(); document.execCommand('copy'); ta.remove(); fertig();
+  }
+}
+</script></head>
+<body><main>
+<p class="mut"><a href="../">ESP32 Grundlagen und Praxisbeispiele</a> · Code zum Buch</p>
+<h1>Kapitel 6 – Sensoren</h1>
+<p>Der Code aus Kapitel 6 des Buchs. Alle Beispiele sind für das ESP32 DevKit V1 geschrieben und mit dem Arduino-ESP32-Core 3.x bzw. ESPHome geprüft.</p>
+<p class="mut">So geht’s mit Arduino: <code>.ino</code>-Datei herunterladen und in der Arduino IDE öffnen. Die IDE fragt, ob sie dafür einen gleichnamigen Ordner anlegen soll – einfach bestätigen. Oder: neuen Sketch anlegen, alles markieren und durch den kopierten Code ersetzen. Sketches mit <code>#include "secrets.h"</code> brauchen die Datei <code>secrets.h</code> im selben Ordner (in der IDE über das Pfeil-Menü rechts oben: „Neuer Tab“ → <code>secrets.h</code>).</p>
+<section class="datei"><div class="kopf"><h2>i2c-scanner/i2c-scanner.ino</h2><span class="mut">Arduino · I²C-Scanner: Adressen am Bus finden</span></div><div class="kopf"><button class="haupt" onclick="kopieren('c0', this)">Code kopieren</button><a class="btn" href="i2c-scanner/i2c-scanner.ino" download>Datei herunterladen</a></div><pre id="c0">// Der I²C-Scanner
+// Buch: &quot;ESP32 Grundlagen und Praxisbeispiele&quot;, Kapitel 6
+// Board: ESP32 DevKit V1 (Arduino-ESP32-Core 3.x)
+
+#include &lt;Wire.h&gt;
+
+void setup() {
+  Serial.begin(115200);
+  Wire.begin(21, 22);
+  for (byte a = 1; a &lt; 127; a++) {
+    Wire.beginTransmission(a);
+    if (Wire.endTransmission() == 0) Serial.printf(&quot;Gefunden: 0x%02X\n&quot;, a);
+  }
+}
+void loop() {}
+</pre></section>
+<section class="datei"><div class="kopf"><h2>bme280/bme280.ino</h2><span class="mut">Arduino · Temperatur, Feuchte und Luftdruck (BME280)</span></div><div class="kopf"><button class="haupt" onclick="kopieren('c1', this)">Code kopieren</button><a class="btn" href="bme280/bme280.ino" download>Datei herunterladen</a></div><pre id="c1">// Temperatur, Feuchte und Luftdruck mit dem BME280
+// Buch: &quot;ESP32 Grundlagen und Praxisbeispiele&quot;, Kapitel 6
+// Board: ESP32 DevKit V1 (Arduino-ESP32-Core 3.x)
+
+#include &lt;Wire.h&gt;
+#include &lt;Adafruit_BME280.h&gt;
+
+Adafruit_BME280 bme;
+
+void setup() {
+  Serial.begin(115200);
+  Wire.begin(21, 22);
+  if (!bme.begin(0x76)) {
+    Serial.println(&quot;BME280 nicht gefunden – Adresse 0x77 probieren&quot;);
+    while (true) delay(1000);
+  }
+}
+
+void loop() {
+  Serial.printf(&quot;%.1f °C  %.0f %%  %.0f hPa\n&quot;,
+    bme.readTemperature(), bme.readHumidity(), bme.readPressure() / 100.0);
+  delay(5000);
+}
+</pre></section>
+<section class="datei"><div class="kopf"><h2>bewegungsmelder/bewegungsmelder.ino</h2><span class="mut">Arduino · Bewegungsmelder schaltet LED</span></div><div class="kopf"><button class="haupt" onclick="kopieren('c2', this)">Code kopieren</button><a class="btn" href="bewegungsmelder/bewegungsmelder.ino" download>Datei herunterladen</a></div><pre id="c2">// Bewegungsmelder auswerten
+// Buch: &quot;ESP32 Grundlagen und Praxisbeispiele&quot;, Kapitel 6
+// Board: ESP32 DevKit V1 (Arduino-ESP32-Core 3.x)
+
+void setup() { pinMode(27, INPUT); pinMode(4, OUTPUT); }
+void loop()  { digitalWrite(4, digitalRead(27)); }
+</pre></section>
+<footer class="mut">Quellcode und Fehlermeldungen: <a href="https://github.com/netfire1502/esp32-buch">https://github.com/netfire1502/esp32-buch</a></footer>
+</main></body></html>

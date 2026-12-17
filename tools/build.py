@@ -1,4 +1,4 @@
-"""Baut die Webseite (docs/) und die QR-Codes (qr/) aus den Dateien in projekte/.
+"""Baut die Webseite (docs/) und die QR-Codes (qr/) aus projekte/ und grundlagen/.
 
 Aufruf (im Repo-Ordner):
     python tools/build.py
@@ -24,6 +24,7 @@ REPO_URL = f"https://github.com/{USER}/{REPO}"
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from projekte import PROJEKTE  # noqa: E402
+from grundlagen import KAPITEL  # noqa: E402
 import infokasten  # noqa: E402
 
 CSS = """
@@ -114,6 +115,51 @@ def baue_projektseite(p, ziel):
     (ziel / "index.html").write_text(seite(f"Projekt {p['nr']}", "\n".join(teile), 1), encoding="utf-8")
 
 
+ARDUINO_HINWEIS = (
+    '<p class="mut">So geht’s mit Arduino: <code>.ino</code>-Datei herunterladen und in der Arduino IDE öffnen. '
+    'Die IDE fragt, ob sie dafür einen gleichnamigen Ordner anlegen soll – einfach bestätigen. '
+    'Oder: neuen Sketch anlegen, alles markieren und durch den kopierten Code ersetzen. '
+    'Sketches mit <code>#include "secrets.h"</code> brauchen die Datei <code>secrets.h</code> im selben Ordner '
+    '(in der IDE über das Pfeil-Menü rechts oben: „Neuer Tab“ → <code>secrets.h</code>).</p>')
+ESPHOME_HINWEIS = (
+    '<p class="mut">So geht’s mit ESPHome: neues Gerät anlegen, im Editor alles markieren und durch den '
+    'kopierten Code ersetzen. WLAN-Daten kommen aus deiner <code>secrets.yaml</code> '
+    '(<a href="../secrets.yaml.beispiel">Vorlage</a>).</p>')
+
+
+def baue_kapitelseite(k, ziel):
+    quelle = ROOT / "grundlagen" / k["ordner"]
+    teile = [f"<h1>Kapitel {k['nr']} – {html.escape(k['titel'])}</h1>",
+             f'<p>Der Code aus Kapitel {k["nr"]} des Buchs. Alle Beispiele sind für das ESP32 DevKit V1 geschrieben '
+             'und mit dem Arduino-ESP32-Core 3.x bzw. ESPHome geprüft.</p>']
+    arten = {d.split(".")[-1] for d, _ in k["dateien"]}
+    if arten & {"ino", "h"}:
+        teile.append(ARDUINO_HINWEIS)
+    if "yaml" in arten:
+        teile.append(ESPHOME_HINWEIS)
+    for i, (pfad, text) in enumerate(k["dateien"]):
+        f = quelle / pfad
+        code = f.read_text(encoding="utf-8")
+        (ziel / pfad).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(f, ziel / pfad)
+        art = "ESPHome" if f.suffix == ".yaml" else "Arduino"
+        teile.append(
+            f'<section class="datei"><div class="kopf"><h2>{html.escape(pfad)}</h2>'
+            f'<span class="mut">{art} · {html.escape(text)}</span></div>'
+            f'<div class="kopf"><button class="haupt" onclick="kopieren(\'c{i}\', this)">Code kopieren</button>'
+            f'<a class="btn" href="{html.escape(pfad)}" download>Datei herunterladen</a></div>'
+            f'<pre id="c{i}">{html.escape(code)}</pre></section>')
+    (ziel / "index.html").write_text(seite(f"Kapitel {k['nr']}", "\n".join(teile), 1), encoding="utf-8")
+
+
+def qr_dateien(url, name):
+    qr_dir = ROOT / "qr"
+    qr_dir.mkdir(exist_ok=True)
+    kwargs = dict(error_correction=qrcode.constants.ERROR_CORRECT_M, border=2)
+    qrcode.make(url, image_factory=qrcode.image.svg.SvgPathImage, **kwargs).save(str(qr_dir / f"{name}.svg"))
+    qrcode.make(url, box_size=20, **kwargs).save(str(qr_dir / f"{name}.png"))
+
+
 def baue_qr(p):
     url = f"{BASE}p{p['nr']}/"
     qr_dir = ROOT / "qr"
@@ -137,7 +183,19 @@ def main():
     (docs / ".nojekyll").write_text("", encoding="utf-8")
     shutil.copy(ROOT / "secrets.yaml.beispiel", docs / "secrets.yaml.beispiel")
 
-    eintraege, links = [], []
+    eintraege, links, kap_eintraege = [], [], []
+    for k in KAPITEL:
+        ziel = docs / f"k{k['nr']}"
+        ziel.mkdir()
+        baue_kapitelseite(k, ziel)
+        url = f"{BASE}k{k['nr']}/"
+        qr_dateien(url, f"kapitel-{k['nr']}")
+        (ROOT / "kasten").mkdir(exist_ok=True)
+        (ROOT / "kasten" / f"kapitel-{k['nr']}.svg").write_text(infokasten.kapitel_svg(k, url), encoding="utf-8")
+        links.append(f"Kapitel {k['nr']}: {url}")
+        kap_eintraege.append(
+            f'<li><a href="k{k["nr"]}/"><strong>Kapitel {k["nr"]}</strong> – {html.escape(k["titel"])}'
+            f'<br><span class="mut">{len(k["dateien"])} Dateien</span></a></li>')
     for p in PROJEKTE:
         ziel = docs / f"p{p['nr']}"
         ziel.mkdir()
@@ -149,8 +207,11 @@ def main():
             f'<br><span class="mut">{p["kosten"]} · {p["dauer"]} · {punkte(p["stufe"])}</span></a></li>')
 
     start = ("<h1>ESP32 Grundlagen und Praxisbeispiele – Code zum Buch</h1>"
-             "<p>Hier findest du den vollständigen, getesteten Code zu allen Projekten aus dem Buch. "
-             "Jede Seite hat einen Knopf zum Kopieren und zum Herunterladen.</p>"
+             "<p>Hier findest du den vollständigen, getesteten Code aus dem Buch: die Beispiele aus den "
+             "Grundlagen-Kapiteln und alle Projekte. Jede Seite hat einen Knopf zum Kopieren und zum Herunterladen.</p>"
+             "<h2>Teil I – Grundlagen</h2>"
+             f'<ul class="liste">{"".join(kap_eintraege)}</ul>'
+             "<h2>Teil II – Projekte</h2>"
              f'<ul class="liste">{"".join(eintraege)}</ul>'
              '<p><a href="secrets.yaml.beispiel">Vorlage für secrets.yaml</a></p>')
     (docs / "index.html").write_text(seite("Übersicht", start, 0), encoding="utf-8")

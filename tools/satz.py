@@ -11,6 +11,8 @@ import markdown
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 from projekte import PROJEKTE  # noqa: E402
+from grundlagen import KAPITEL  # noqa: E402
+KAP_MIT_CODE = {k['nr'] for k in KAPITEL}
 
 TITEL = "ESP32 Grundlagen und Praxisbeispiele"
 WEB = "netfire1502.github.io/esp32-buch"
@@ -79,6 +81,7 @@ a { color: #1f6f43; text-decoration: none; }
 .titel .oben { border-top: 6mm solid #1f6f43; padding-top: 14mm; }
 .titel h1 { font-size: 30pt; line-height: 1.12; margin: 0; color: #1a1a1a; }
 .titel .sub { font: 12pt 'Segoe UI', sans-serif; color: #1f6f43; margin-top: 6mm; }
+.titel .autor { font: 600 13pt 'Segoe UI', sans-serif; color: #1a1a1a; margin-top: 18mm; }
 .titel .unten { font: 9.5pt 'Segoe UI', sans-serif; color: #555; border-top: 1px solid #ccc; padding-top: 3mm; }
 /* Inhaltsverzeichnis */
 .toc { page: leer; font-size: 9.6pt; }
@@ -105,6 +108,15 @@ a { color: #1f6f43; text-decoration: none; }
 .pkopf .marke { font: 600 8.5pt 'Segoe UI', sans-serif; letter-spacing: .22em; text-transform: uppercase; opacity: .8; }
 .pkopf h2 { font: 600 17pt/1.2 'Segoe UI', sans-serif; margin: 1mm 0 0; }
 .weblink { font: 8.8pt 'Segoe UI', sans-serif; color: #555; border-top: 1px dotted #aaa; padding-top: 2mm; margin-top: 4mm; }
+.impressum { page: leer; height: 200mm; display: flex; flex-direction: column; justify-content: flex-end;
+  font-size: 7.8pt; line-height: 1.42; color: #333; }
+.impressum p { margin: 0 0 2.2mm; }
+.warnseite { page: leer; }
+.warnbox { border: 2.5mm solid #c62828; border-radius: 3mm; padding: 9mm 9mm 6mm; margin-top: 6mm; background: #fff7f6; }
+.warnbox .kopfzeile { display: flex; align-items: center; gap: 6mm; margin-bottom: 6mm; }
+.warnbox h2 { font: 800 19pt/1.15 'Segoe UI', sans-serif; color: #c62828; margin: 0; }
+.warnbox p, .warnbox li { font-size: 10.5pt; }
+.warnbox strong { color: #8e1c1c; }
 .marker { position: absolute; font-size: 2pt; color: #fff; }
 """
 
@@ -114,7 +126,12 @@ def md2html(text):
     # Hinweis-Kästen
     h = re.sub(r"<p><strong>(Achtung|Wichtig|Vorsicht)(:?)</strong>", r'<p class="hinweis achtung"><strong>\1\2</strong>', h)
     h = re.sub(r"<p><strong>(Tipp|Faustregel|Hinweis|Strombudget)(:?)</strong>", r'<p class="hinweis tipp"><strong>\1\2</strong>', h)
-    return h
+    # Zahl und Einheit nicht trennen (außerhalb von Code-Blöcken)
+    teile = re.split(r"(<pre>.*?</pre>)", h, flags=re.S)
+    for i in range(0, len(teile), 2):
+        teile[i] = re.sub(r"(\d) (V|mV|mA|µA|A|W|mm|cm|m|kΩ|Ω|%|€|°C|MB|KB|GB|Bit|Byte|Sekunden|Minuten|Stunden)\b",
+                          "\\1\u00a0\\2", teile[i])
+    return "".join(teile)
 
 
 def zerlegen(md):
@@ -154,7 +171,7 @@ def projekt_body(nr, text):
 def bauen(seiten=None, marker=False):
     md = (SATZ / "manuskript.md").read_text(encoding="utf-8")
     teile = zerlegen(md)
-    toc, body = [], []
+    toc, body, impressum, warnung = [], [], "", ""
     kapitel_in_teil, teil_idx = {}, None
     for idx, t in enumerate(teile):
         if t["ebene"] == 1 and t["titel"].startswith("Teil"):
@@ -174,6 +191,17 @@ def bauen(seiten=None, marker=False):
         key = f"{idx:03d}"
         if t["ebene"] == 1 and idx == 0:
             continue  # Buchtitel -> eigene Titelseite
+        if titel.startswith("Sicherheitshinweis"):
+            dreieck = ('<svg width="26mm" height="23mm" viewBox="0 0 100 88"><path d="M50 4 L96 84 H4 Z" '
+                       'fill="#f3c623" stroke="#1d1d1f" stroke-width="7" stroke-linejoin="round"/>'
+                       '<path d="M42 30 L58 30 L44 52 L56 52 L40 78 L45 56 L36 56 Z" fill="#1d1d1f"/></svg>')
+            name = titel.split(":", 1)[-1].strip()
+            warnung = (f'<section class="neu warnseite"><div class="warnbox"><div class="kopfzeile">{dreieck}'
+                       f'<h2>Achtung!<br>{html.escape(name)}</h2></div>{md2html(text)}</div></section>')
+            continue
+        if titel == "Impressum":
+            impressum = f'<section class="neu impressum"><div>{md2html(text)}</div></section>'
+            continue
         if t["ebene"] == 1 and titel.startswith("Teil"):
             nr, _, name = titel.partition(" – ")
             liste = "".join(f"<li>{html.escape(k)}</li>" for k in kapitel_in_teil[idx])
@@ -197,8 +225,12 @@ def bauen(seiten=None, marker=False):
             marke, name = f"Kapitel {m.group(2)}", m.group(3)
         else:
             marke, name = ("Anhang" if titel == "Anhang" else ""), titel
+        inhalt = md2html(text)
+        if m and int(m.group(2)) in KAP_MIT_CODE:
+            kasten = f'<img class="kasten" src="../kasten/kapitel-{m.group(2)}.svg" alt="Code zum Kapitel">'
+            inhalt = inhalt.replace("</p>", "</p>" + kasten, 1)
         body.append(f'<section class="neu">{mk(key)}<div class="kopf"><div class="marke">{html.escape(marke)}</div>'
-                    f'<h2>{html.escape(name)}</h2></div>{md2html(text)}</section>')
+                    f'<h2>{html.escape(name)}</h2></div>{inhalt}</section>')
         toc.append(("unter" if m or titel.startswith("Bevor") else "haupt", titel, key))
 
     toc_html = []
@@ -212,10 +244,11 @@ def bauen(seiten=None, marker=False):
                             f'<span class="f"></span><span class="s">{seite(key)}</span></div>')
 
     titelseite = (f'<section class="titel"><div class="oben"><h1>{TITEL.replace(" Grundlagen", "<br>Grundlagen")}</h1>'
-                  f'<div class="sub">Vom ersten Blinken bis zum eigenen Smart-Home-Gerät – mit 9 Praxisprojekten</div></div>'
+                  f'<div class="sub">Vom ersten Blinken bis zum eigenen Smart-Home-Gerät – mit 9 Praxisprojekten</div>'
+                  f'<div class="autor">netfire1502</div></div>'
                   f'<div class="unten">Code, Verdrahtung und Downloads zu allen Projekten: <strong>{WEB}</strong></div></section>')
     doc = (f'<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><title>{TITEL}</title>'
-           f'<style>{CSS}</style></head><body>{titelseite}'
+           f'<style>{CSS}</style></head><body>{titelseite}{impressum}{warnung}'
            f'<section class="neu toc"><h2>Inhalt</h2>{"".join(toc_html)}</section>'
            f'{"".join(body)}</body></html>')
     out = SATZ / "buch.html"

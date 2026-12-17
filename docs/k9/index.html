@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kapitel 9 – ESP32 Grundlagen und Praxisbeispiele</title>
+<style>
+:root{--bg:#fff;--fg:#1d1d1f;--mut:#6e6e73;--card:#f5f5f7;--code:#f0f0f2;--acc:#0a7d32;--bd:#d2d2d7}
+@media (prefers-color-scheme:dark){:root{--bg:#121212;--fg:#ececec;--mut:#a0a0a5;--card:#1e1e20;--code:#1a1a1c;--acc:#5bd17a;--bd:#3a3a3c}}
+*{box-sizing:border-box}body{margin:0;font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--fg)}
+main{max-width:860px;margin:0 auto;padding:20px 16px 60px}a{color:var(--acc)}
+h1{font-size:1.6rem;margin:.2em 0}.mut{color:var(--mut)}
+.box{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px 16px;margin:16px 0}
+.box b{display:inline-block;min-width:110px}
+.datei{margin:24px 0}.kopf{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px}
+.kopf h2{font-size:1.05rem;margin:0;flex:1;font-family:ui-monospace,Consolas,monospace;word-break:break-all}
+button,.btn{font:inherit;font-size:.95rem;padding:8px 14px;border-radius:8px;border:1px solid var(--bd);background:var(--card);color:var(--fg);cursor:pointer;text-decoration:none}
+button.haupt{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+pre{background:var(--code);border:1px solid var(--bd);border-radius:10px;padding:12px;overflow:auto;font:13px/1.45 ui-monospace,Consolas,monospace;max-height:70vh;margin:0}
+ul.liste{list-style:none;padding:0}ul.liste li{margin:10px 0}ul.liste a{display:block;background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px 16px;text-decoration:none;color:var(--fg)}
+ul.liste a strong{color:var(--acc)}footer{margin-top:40px;font-size:.85rem}
+</style><script>
+function kopieren(id, knopf){
+  const text = document.getElementById(id).textContent;
+  const fertig = () => { const alt = knopf.textContent; knopf.textContent = 'Kopiert ✓';
+                         setTimeout(() => knopf.textContent = alt, 1800); };
+  if (navigator.clipboard && window.isSecureContext) {
+    navigator.clipboard.writeText(text).then(fertig);
+  } else {
+    const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta);
+    ta.select(); document.execCommand('copy'); ta.remove(); fertig();
+  }
+}
+</script></head>
+<body><main>
+<p class="mut"><a href="../">ESP32 Grundlagen und Praxisbeispiele</a> · Code zum Buch</p>
+<h1>Kapitel 9 – Displays</h1>
+<p>Der Code aus Kapitel 9 des Buchs. Alle Beispiele sind für das ESP32 DevKit V1 geschrieben und mit dem Arduino-ESP32-Core 3.x bzw. ESPHome geprüft.</p>
+<p class="mut">So geht’s mit ESPHome: neues Gerät anlegen, im Editor alles markieren und durch den kopierten Code ersetzen. WLAN-Daten kommen aus deiner <code>secrets.yaml</code> (<a href="../secrets.yaml.beispiel">Vorlage</a>).</p>
+<section class="datei"><div class="kopf"><h2>klima-oled.yaml</h2><span class="mut">ESPHome · Klimamonitor mit OLED</span></div><div class="kopf"><button class="haupt" onclick="kopieren('c0', this)">Code kopieren</button><a class="btn" href="klima-oled.yaml" download>Datei herunterladen</a></div><pre id="c0"># Klimamonitor mit OLED
+# Buch: &quot;ESP32 Grundlagen und Praxisbeispiele&quot;, Kapitel 9
+
+esphome:
+  name: klima-buero
+  friendly_name: Klima Büro
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+logger:
+api:
+ota:
+  - platform: esphome
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  ap:
+    ssid: &quot;Klima-Buero-Setup&quot;
+
+captive_portal:
+
+i2c:
+  sda: GPIO21
+  scl: GPIO22
+
+sensor:
+  - platform: bme280_i2c
+    address: 0x76
+    update_interval: 60s
+    temperature:
+      name: &quot;Temperatur&quot;
+      id: temp
+      filters:
+        - offset: -1.5   # Eigenerwärmung ausgleichen
+    humidity:
+      name: &quot;Luftfeuchte&quot;
+      id: feuchte
+    pressure:
+      name: &quot;Luftdruck&quot;
+  - platform: wifi_signal
+    name: &quot;WLAN-Signal&quot;
+    update_interval: 120s
+
+switch:
+  - platform: gpio
+    pin: GPIO4
+    name: &quot;LED&quot;
+    id: led
+
+font:
+  - file: &quot;gfonts://Roboto&quot;
+    id: klein
+    size: 12
+  - file: &quot;gfonts://Roboto@700&quot;
+    id: gross
+    size: 28
+
+display:
+  - platform: ssd1306_i2c
+    model: &quot;SSD1306 128x64&quot;
+    address: 0x3C
+    update_interval: 5s
+    lambda: |-
+      it.printf(0, 0, id(klein), &quot;Büro&quot;);
+      it.printf(127, 0, id(klein), TextAlign::TOP_RIGHT, &quot;%.0f %%&quot;, id(feuchte).state);
+      it.printf(64, 40, id(gross), TextAlign::CENTER, &quot;%.1f°C&quot;, id(temp).state);
+</pre></section>
+<section class="datei"><div class="kopf"><h2>klima-oled-verlauf.yaml</h2><span class="mut">ESPHome · Versuch: Verlaufsanzeige auf dem OLED</span></div><div class="kopf"><button class="haupt" onclick="kopieren('c1', this)">Code kopieren</button><a class="btn" href="klima-oled-verlauf.yaml" download>Datei herunterladen</a></div><pre id="c1"># Versuch: Verlaufsanzeige auf dem OLED
+# Buch: &quot;ESP32 Grundlagen und Praxisbeispiele&quot;, Kapitel 9
+
+esphome:
+  name: klima-buero
+  friendly_name: Klima Büro
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+logger:
+api:
+ota:
+  - platform: esphome
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  ap:
+    ssid: &quot;Klima-Buero-Setup&quot;
+
+captive_portal:
+
+i2c:
+  sda: GPIO21
+  scl: GPIO22
+
+sensor:
+  - platform: bme280_i2c
+    address: 0x76
+    update_interval: 60s
+    temperature:
+      name: &quot;Temperatur&quot;
+      id: temp
+      filters:
+        - offset: -1.5   # Eigenerwärmung ausgleichen
+    humidity:
+      name: &quot;Luftfeuchte&quot;
+      id: feuchte
+    pressure:
+      name: &quot;Luftdruck&quot;
+  - platform: wifi_signal
+    name: &quot;WLAN-Signal&quot;
+    update_interval: 120s
+
+switch:
+  - platform: gpio
+    pin: GPIO4
+    name: &quot;LED&quot;
+    id: led
+
+font:
+  - file: &quot;gfonts://Roboto&quot;
+    id: klein
+    size: 12
+  - file: &quot;gfonts://Roboto@700&quot;
+    id: gross
+    size: 28
+
+graph:
+  - id: verlauf
+    sensor: temp
+    duration: 1h
+    width: 128
+    height: 30
+
+display:
+  - platform: ssd1306_i2c
+    model: &quot;SSD1306 128x64&quot;
+    address: 0x3C
+    update_interval: 5s
+    lambda: |-
+      it.printf(0, 0, id(klein), &quot;Büro&quot;);
+      it.printf(127, 0, id(klein), TextAlign::TOP_RIGHT, &quot;%.0f %%&quot;, id(feuchte).state);
+      it.printf(64, 15, id(klein), TextAlign::TOP_CENTER, &quot;%.1f °C&quot;, id(temp).state);
+      it.graph(0, 34, id(verlauf));
+</pre></section>
+<section class="datei"><div class="kopf"><h2>tft-touch.yaml</h2><span class="mut">ESPHome · Farb-TFT mit Touch (ILI9341 und XPT2046)</span></div><div class="kopf"><button class="haupt" onclick="kopieren('c2', this)">Code kopieren</button><a class="btn" href="tft-touch.yaml" download>Datei herunterladen</a></div><pre id="c2"># Farb-TFT über SPI mit Touch (Modul mit ILI9341 und XPT2046)
+# Buch: &quot;ESP32 Grundlagen und Praxisbeispiele&quot;, Kapitel 9
+
+esphome:
+  name: tft-test
+  friendly_name: TFT-Test
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+logger:
+api:
+ota:
+  - platform: esphome
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+font:
+  - file: &quot;gfonts://Roboto@700&quot;
+    id: gross
+    size: 28
+
+spi:
+  clk_pin: GPIO14
+  mosi_pin: GPIO13
+  miso_pin: GPIO12       # nur für den Touch-Controller nötig
+
+display:
+  - platform: ili9xxx
+    model: ILI9341
+    cs_pin: GPIO15
+    dc_pin: GPIO2
+    rotation: 90
+    invert_colors: false   # Pflichtangabe
+    lambda: |-
+      it.fill(Color(0, 0, 0));
+      it.filled_rectangle(10, 10, 300, 60, Color(0, 90, 200));
+      it.print(160, 40, id(gross), Color(255, 255, 255), TextAlign::CENTER, &quot;Hallo!&quot;);
+
+touchscreen:
+  - platform: xpt2046
+    cs_pin: GPIO33
+    interrupt_pin: GPIO36
+    calibration:
+      x_min: 280
+      x_max: 3860
+      y_min: 340
+      y_max: 3860
+    on_touch:
+      - lambda: ESP_LOGI(&quot;touch&quot;, &quot;x=%d y=%d&quot;, touch.x, touch.y);
+</pre></section>
+<footer class="mut">Quellcode und Fehlermeldungen: <a href="https://github.com/netfire1502/esp32-buch">https://github.com/netfire1502/esp32-buch</a></footer>
+</main></body></html>

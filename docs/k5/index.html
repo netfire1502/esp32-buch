@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kapitel 5 – ESP32 Grundlagen und Praxisbeispiele</title>
+<style>
+:root{--bg:#fff;--fg:#1d1d1f;--mut:#6e6e73;--card:#f5f5f7;--code:#f0f0f2;--acc:#0a7d32;--bd:#d2d2d7}
+@media (prefers-color-scheme:dark){:root{--bg:#121212;--fg:#ececec;--mut:#a0a0a5;--card:#1e1e20;--code:#1a1a1c;--acc:#5bd17a;--bd:#3a3a3c}}
+*{box-sizing:border-box}body{margin:0;font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--fg)}
+main{max-width:860px;margin:0 auto;padding:20px 16px 60px}a{color:var(--acc)}
+h1{font-size:1.6rem;margin:.2em 0}.mut{color:var(--mut)}
+.box{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px 16px;margin:16px 0}
+.box b{display:inline-block;min-width:110px}
+.datei{margin:24px 0}.kopf{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px}
+.kopf h2{font-size:1.05rem;margin:0;flex:1;font-family:ui-monospace,Consolas,monospace;word-break:break-all}
+button,.btn{font:inherit;font-size:.95rem;padding:8px 14px;border-radius:8px;border:1px solid var(--bd);background:var(--card);color:var(--fg);cursor:pointer;text-decoration:none}
+button.haupt{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+pre{background:var(--code);border:1px solid var(--bd);border-radius:10px;padding:12px;overflow:auto;font:13px/1.45 ui-monospace,Consolas,monospace;max-height:70vh;margin:0}
+ul.liste{list-style:none;padding:0}ul.liste li{margin:10px 0}ul.liste a{display:block;background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px 16px;text-decoration:none;color:var(--fg)}
+ul.liste a strong{color:var(--acc)}footer{margin-top:40px;font-size:.85rem}
+</style><script>
+function kopieren(id, knopf){
+  const text = document.getElementById(id).textContent;
+  const fertig = () => { const alt = knopf.textContent; knopf.textContent = 'Kopiert ✓';
+                         setTimeout(() => knopf.textContent = alt, 1800); };
+  if (navigator.clipboard && window.isSecureContext) {
+    navigator.clipboard.writeText(text).then(fertig);
+  } else {
+    const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta);
+    ta.select(); document.execCommand('copy'); ta.remove(); fertig();
+  }
+}
+</script></head>
+<body><main>
+<p class="mut"><a href="../">ESP32 Grundlagen und Praxisbeispiele</a> · Code zum Buch</p>
+<h1>Kapitel 5 – Eingänge und Ausgänge</h1>
+<p>Der Code aus Kapitel 5 des Buchs. Alle Beispiele sind für das ESP32 DevKit V1 geschrieben und mit dem Arduino-ESP32-Core 3.x bzw. ESPHome geprüft.</p>
+<p class="mut">So geht’s mit Arduino: <code>.ino</code>-Datei herunterladen und in der Arduino IDE öffnen. Die IDE fragt, ob sie dafür einen gleichnamigen Ordner anlegen soll – einfach bestätigen. Oder: neuen Sketch anlegen, alles markieren und durch den kopierten Code ersetzen. Sketches mit <code>#include "secrets.h"</code> brauchen die Datei <code>secrets.h</code> im selben Ordner (in der IDE über das Pfeil-Menü rechts oben: „Neuer Tab“ → <code>secrets.h</code>).</p>
+<section class="datei"><div class="kopf"><h2>taster/taster.ino</h2><span class="mut">Arduino · Taster einlesen</span></div><div class="kopf"><button class="haupt" onclick="kopieren('c0', this)">Code kopieren</button><a class="btn" href="taster/taster.ino" download>Datei herunterladen</a></div><pre id="c0">// Taster einlesen
+// Buch: &quot;ESP32 Grundlagen und Praxisbeispiele&quot;, Kapitel 5
+// Board: ESP32 DevKit V1 (Arduino-ESP32-Core 3.x)
+
+const int TASTER = 18;
+const int LED = 4;
+
+void setup() {
+  pinMode(TASTER, INPUT_PULLUP);
+  pinMode(LED, OUTPUT);
+}
+
+void loop() {
+  bool gedrueckt = digitalRead(TASTER) == LOW;
+  digitalWrite(LED, gedrueckt);
+}
+</pre></section>
+<section class="datei"><div class="kopf"><h2>entprellen/entprellen.ino</h2><span class="mut">Arduino · Taster entprellen und Drücke zählen</span></div><div class="kopf"><button class="haupt" onclick="kopieren('c1', this)">Code kopieren</button><a class="btn" href="entprellen/entprellen.ino" download>Datei herunterladen</a></div><pre id="c1">// Taster entprellen
+// Buch: &quot;ESP32 Grundlagen und Praxisbeispiele&quot;, Kapitel 5
+// Board: ESP32 DevKit V1 (Arduino-ESP32-Core 3.x)
+
+const int TASTER = 18;   // Taster zwischen GPIO 18 und GND
+
+void setup() {
+  Serial.begin(115200);
+  pinMode(TASTER, INPUT_PULLUP);
+}
+
+bool stabil = HIGH, zuletzt = HIGH;
+unsigned long wechselZeit = 0;
+int zaehler = 0;
+
+void loop() {
+  bool jetzt = digitalRead(TASTER);
+  if (jetzt != zuletzt) { wechselZeit = millis(); zuletzt = jetzt; }
+  if (millis() - wechselZeit &gt; 30 &amp;&amp; jetzt != stabil) {
+    stabil = jetzt;
+    if (stabil == LOW) Serial.printf(&quot;Druck Nr. %d\n&quot;, ++zaehler);
+  }
+}
+</pre></section>
+<section class="datei"><div class="kopf"><h2>pwm-dimmen/pwm-dimmen.ino</h2><span class="mut">Arduino · LED per PWM dimmen</span></div><div class="kopf"><button class="haupt" onclick="kopieren('c2', this)">Code kopieren</button><a class="btn" href="pwm-dimmen/pwm-dimmen.ino" download>Datei herunterladen</a></div><pre id="c2">// PWM: Helligkeit dimmen
+// Buch: &quot;ESP32 Grundlagen und Praxisbeispiele&quot;, Kapitel 5
+// Board: ESP32 DevKit V1 (Arduino-ESP32-Core 3.x)
+
+const int LED = 4;
+
+void setup() {
+  ledcAttach(LED, 5000, 8);   // 5 kHz, 8 Bit = Werte 0..255
+}
+
+void loop() {
+  for (int h = 0; h &lt;= 255; h++) { ledcWrite(LED, h); delay(4); }
+  for (int h = 255; h &gt;= 0; h--) { ledcWrite(LED, h); delay(4); }
+}
+</pre></section>
+<section class="datei"><div class="kopf"><h2>adc-messen/adc-messen.ino</h2><span class="mut">Arduino · Spannung mit dem ADC messen</span></div><div class="kopf"><button class="haupt" onclick="kopieren('c3', this)">Code kopieren</button><a class="btn" href="adc-messen/adc-messen.ino" download>Datei herunterladen</a></div><pre id="c3">// ADC: Spannung messen
+// Buch: &quot;ESP32 Grundlagen und Praxisbeispiele&quot;, Kapitel 5
+// Board: ESP32 DevKit V1 (Arduino-ESP32-Core 3.x)
+
+void setup() {
+  Serial.begin(115200);
+}
+
+void loop() {
+  int roh = analogRead(34);
+  int mV = analogReadMilliVolts(34);   // kalibrierter Wert
+  Serial.printf(&quot;roh %4d   %4d mV\n&quot;, roh, mV);
+  delay(200);
+}
+</pre></section>
+<footer class="mut">Quellcode und Fehlermeldungen: <a href="https://github.com/netfire1502/esp32-buch">https://github.com/netfire1502/esp32-buch</a></footer>
+</main></body></html>

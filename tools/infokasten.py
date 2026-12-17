@@ -149,3 +149,30 @@ def svg(p, url):
             f'viewBox="0 0 {B} {hoehe}" font-family="{FONT}">'
             f'<rect width="{B}" height="{hoehe}" fill="#fff"/>{"".join(raster)}'
             f'{"".join(teile)}{"".join(inhalt)}{rahmen}</svg>')
+
+
+def kapitel_svg(k, url):
+    """Kleiner Kasten für die Kapitel aus Teil I: Dateiliste, Link und QR-Code."""
+    kurz_url = url.replace("https://", "").rstrip("/")
+    kopf_h, qr_g = 44, 104
+    teile = [f'<rect width="{B}" height="{kopf_h}" fill="{AKZENT}"/>',
+             _t(PAD, 29, f"KAPITEL {k['nr']}", 16, "bold", "#cfe3d6"),
+             _t(PAD + 100, 29, "Code zum Kopieren und Herunterladen", 19, "bold", "#fff")]
+    namen = [d.split("/")[-1] for d, _ in k["dateien"]]
+    y = kopf_h + ERSTE
+    breite = B - 2 * PAD - qr_g - 30
+    spalte = PAD + 20 + int(max(len(n) for n in namen) * (GR - 1) * 0.58) + 18
+    for (pfad, text), name in zip(k["dateien"], namen):
+        teile.append(f'<rect x="{PAD}" y="{y - 11}" width="8" height="8" fill="{AKZENT}"/>')
+        teile.append(_t(PAD + 20, y, name, GR - 1, "bold"))
+        teile.append(_t(spalte, y, text, GR - 1, "normal", MUT))
+        y += ZH
+    y_url = max(y + 12, kopf_h + 18 + qr_g - 6)
+    teile.append(_t(PAD, y_url, kurz_url, GR + 1, "bold", AKZENT))
+    hoehe = max(y_url + UNTEN + 4, kopf_h + qr_g + 36)
+    teile.append(_qr(url, B - PAD - qr_g, kopf_h + 18, qr_g))
+    rahmen = (f'<rect x="1" y="1" width="{B - 2}" height="{hoehe - 2}" fill="none" '
+              f'stroke="{AKZENT}" stroke-width="2"/>')
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{B}" height="{hoehe}" '
+            f'viewBox="0 0 {B} {hoehe}" font-family="{FONT}">'
+            f'<rect width="{B}" height="{hoehe}" fill="#fff"/>{"".join(teile)}{rahmen}</svg>')

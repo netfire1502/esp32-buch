@@ -1,0 +1,78 @@
+# Versuch: Verlaufsanzeige auf dem OLED
+# Buch: "ESP32 Grundlagen und Praxisbeispiele", Kapitel 9
+
+esphome:
+  name: klima-buero
+  friendly_name: Klima Büro
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+logger:
+api:
+ota:
+  - platform: esphome
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  ap:
+    ssid: "Klima-Buero-Setup"
+
+captive_portal:
+
+i2c:
+  sda: GPIO21
+  scl: GPIO22
+
+sensor:
+  - platform: bme280_i2c
+    address: 0x76
+    update_interval: 60s
+    temperature:
+      name: "Temperatur"
+      id: temp
+      filters:
+        - offset: -1.5   # Eigenerwärmung ausgleichen
+    humidity:
+      name: "Luftfeuchte"
+      id: feuchte
+    pressure:
+      name: "Luftdruck"
+  - platform: wifi_signal
+    name: "WLAN-Signal"
+    update_interval: 120s
+
+switch:
+  - platform: gpio
+    pin: GPIO4
+    name: "LED"
+    id: led
+
+font:
+  - file: "gfonts://Roboto"
+    id: klein
+    size: 12
+  - file: "gfonts://Roboto@700"
+    id: gross
+    size: 28
+
+graph:
+  - id: verlauf
+    sensor: temp
+    duration: 1h
+    width: 128
+    height: 30
+
+display:
+  - platform: ssd1306_i2c
+    model: "SSD1306 128x64"
+    address: 0x3C
+    update_interval: 5s
+    lambda: |-
+      it.printf(0, 0, id(klein), "Büro");
+      it.printf(127, 0, id(klein), TextAlign::TOP_RIGHT, "%.0f %%", id(feuchte).state);
+      it.printf(64, 15, id(klein), TextAlign::TOP_CENTER, "%.1f °C", id(temp).state);
+      it.graph(0, 34, id(verlauf));
