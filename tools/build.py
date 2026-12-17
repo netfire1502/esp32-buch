@@ -94,6 +94,13 @@ def baue_projektseite(p, ziel):
              '<p class="mut">So geht’s: In ESPHome ein neues Gerät anlegen, im Editor alles markieren und '
              'durch den kopierten Code ersetzen. WLAN-Daten kommen aus deiner <code>secrets.yaml</code> '
              f'(<a href="../secrets.yaml.beispiel">Vorlage</a>).</p>']
+    plan = ROOT / "schaltplan" / f"projekt-{p['nr']}.svg"
+    if plan.exists():
+        shutil.copy(plan, ziel / "verdrahtung.svg")
+        teile.append('<section class="datei"><div class="kopf"><h2>Verdrahtung</h2></div>'
+                     '<a href="verdrahtung.svg"><img src="verdrahtung.svg" alt="Verdrahtungsplan" '
+                     'style="width:100%;height:auto;background:#fff;border-radius:10px;border:1px solid var(--bd)"></a>'
+                     '<p class="mut">Antippen zum Vergrößern.</p></section>')
     for i, f in enumerate(dateien_von(p)):
         code = f.read_text(encoding="utf-8")
         shutil.copy(f, ziel / f.name)
