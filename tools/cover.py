@@ -20,6 +20,37 @@ FONT = "'Segoe UI', Arial, sans-serif"
 AUTOR = "netfire1502"
 TITEL1, TITEL2 = "Grundlagen und", "Praxisbeispiele"
 WEB = "netfire1502.github.io/esp32-buch"
+MOTIV = SATZ / "cover-motiv.png"   # optional: textfreies Motiv (Rückseite | Rücken | Vorderseite), nicht im Repo
+DPI = 300
+
+
+def motiv_vorbereiten(panel_b, panel_h):
+    """Teilt das Motiv am dunklen Rückenstreifen, rechnet Rück- und Vorderseite auf 300 dpi hoch.
+    Liefert (Pfad hinten, Pfad vorne, Rückenfarbe)."""
+    import numpy as np
+    from PIL import Image, ImageFilter
+    im = Image.open(MOTIV).convert("RGB")
+    a = np.asarray(im.convert("L"), dtype=float)
+    w, h = im.size
+    spalten = a[int(h * .25):int(h * .75)].mean(0)
+    # erster zusammenhängender dunkler Streifen um die Bildmitte = Buchrücken
+    r0 = next(x for x in range(int(w * .4), int(w * .6)) if spalten[x] < 80)
+    r1 = r0
+    while spalten[r1] < 80:
+        r1 += 1
+    rgb = np.asarray(im)[int(h * .25):int(h * .75), r0 + 3:r1 - 3].reshape(-1, 3).mean(0)
+    farbe = "#%02x%02x%02x" % tuple(int(c) for c in rgb)
+    ziel_w, ziel_h = round(panel_b / 25.4 * DPI), round(panel_h / 25.4 * DPI)
+    quell_w = round(h * panel_b / panel_h)      # Quellbreite mit dem Seitenverhältnis des Panels
+    hinten = im.crop((max(0, r0 - quell_w), 0, r0, h))               # außen (links) beschneiden
+    vorne = im.crop((r1 + max(0, (w - r1) - quell_w), 0, w, h))       # zum Rücken hin beschneiden
+    pfade = []
+    for name, teil in (("hinten", hinten), ("vorne", vorne)):
+        gross = teil.resize((ziel_w, ziel_h), Image.LANCZOS).filter(ImageFilter.UnsharpMask(2, 60, 2))
+        pfad = SATZ / f"cover-{name}.jpg"
+        gross.save(pfad, quality=95, dpi=(DPI, DPI))
+        pfade.append(pfad)
+    return pfade[0], pfade[1], farbe
 
 
 def seitenzahl():
@@ -62,17 +93,25 @@ def board(funktion, x, y, winkel, faktor):
             f'{inhalt}</g>')
 
 
-def vorderseite(ox, oy):
-    s = [f'<rect x="{ox - ANSCHNITT}" y="{oy - ANSCHNITT}" width="{TRIM_B + 2 * ANSCHNITT}" '
+def vorderseite(ox, oy, bild=None):
+    if bild:
+        s = [f'<image href="{bild.as_uri()}" x="{ox}" y="{oy - ANSCHNITT}" width="{TRIM_B + ANSCHNITT}" '
+             f'height="{TRIM_H + 2 * ANSCHNITT}" preserveAspectRatio="none"/>']
+    else:
+        s = [f'<rect x="{ox - ANSCHNITT}" y="{oy - ANSCHNITT}" width="{TRIM_B + 2 * ANSCHNITT}" '
          f'height="{TRIM_H + 2 * ANSCHNITT}" fill="url(#verlauf)"/>',
          leiterbahnen(ox - 5, oy - 5, TRIM_B + 10, TRIM_H + 10, 7)]
+    schatten = 'filter="url(#textschatten)"' if bild else ""
     # Titel
     s.append(t(ox + 16, oy + 24, "MIT 9 PRAXISPROJEKTEN · ARDUINO · ESPHOME", 3.9, HELL, "600",
                extra='letter-spacing="0.9"'))
     s.append(f'<rect x="{ox + 16}" y="{oy + 29}" width="22" height="1.4" fill="#f3c623"/>')
-    s.append(t(ox + 14, oy + 74, "ESP32", 47, "#fff", "800", extra='letter-spacing="-1"'))
-    s.append(t(ox + 16, oy + 94, TITEL1, 14.5, "#fff", "600"))
-    s.append(t(ox + 16, oy + 111, TITEL2, 14.5, "#fff", "600"))
+    s.append(t(ox + 14, oy + 74, "ESP32", 47, "#fff", "800", extra=f'letter-spacing="-1" {schatten}'))
+    s.append(t(ox + 16, oy + 94, TITEL1, 14.5, "#fff", "600", extra=schatten))
+    s.append(t(ox + 16, oy + 111, TITEL2, 14.5, "#fff", "600", extra=schatten))
+    if bild:   # Boards sind Teil des Motivs; Autor unten rechts auf freier Fläche
+        s.append(t(ox + TRIM_B - 14, oy + TRIM_H - 13, AUTOR, 7, "#fff", "600", "end", schatten))
+        return "".join(s)
     # Boards
     s.append(board(boards.cyd, ox + 78, oy + 116, 9, 1.0))
     s.append(board(boards.tdisplay, ox + 92, oy + 182, -6, 1.0))
@@ -83,8 +122,8 @@ def vorderseite(ox, oy):
     return "".join(s)
 
 
-def ruecken(ox, oy, breite):
-    s = [f'<rect x="{ox}" y="{oy - ANSCHNITT}" width="{breite}" height="{TRIM_H + 2 * ANSCHNITT}" fill="{DUNKEL}"/>']
+def ruecken(ox, oy, breite, farbe=DUNKEL):
+    s = [f'<rect x="{ox}" y="{oy - ANSCHNITT}" width="{breite}" height="{TRIM_H + 2 * ANSCHNITT}" fill="{farbe}"/>']
     if breite >= 5.5:   # KDP: Rückentext erst ab ausreichender Breite
         cx = ox + breite / 2
         size = min(3.4, breite * 0.55)
@@ -96,11 +135,15 @@ def ruecken(ox, oy, breite):
     return "".join(s)
 
 
-def rueckseite(ox, oy):
-    s = [f'<rect x="{ox - ANSCHNITT}" y="{oy - ANSCHNITT}" width="{TRIM_B + ANSCHNITT}" '
-         f'height="{TRIM_H + 2 * ANSCHNITT}" fill="#f4f7f5"/>',
-         leiterbahnen(ox - 5, oy - 5, TRIM_B + 5, TRIM_H + 10, 11, GRUEN, 0.06),
-         f'<rect x="{ox - ANSCHNITT}" y="{oy - ANSCHNITT}" width="{TRIM_B + ANSCHNITT}" height="{ANSCHNITT + 9}" fill="{GRUEN}"/>']
+def rueckseite(ox, oy, bild=None):
+    if bild:
+        s = [f'<image href="{bild.as_uri()}" x="{ox - ANSCHNITT}" y="{oy - ANSCHNITT}" width="{TRIM_B + ANSCHNITT}" '
+             f'height="{TRIM_H + 2 * ANSCHNITT}" preserveAspectRatio="none"/>']
+    else:
+        s = [f'<rect x="{ox - ANSCHNITT}" y="{oy - ANSCHNITT}" width="{TRIM_B + ANSCHNITT}" '
+             f'height="{TRIM_H + 2 * ANSCHNITT}" fill="#f4f7f5"/>',
+             leiterbahnen(ox - 5, oy - 5, TRIM_B + 5, TRIM_H + 10, 11, GRUEN, 0.06),
+             f'<rect x="{ox - ANSCHNITT}" y="{oy - ANSCHNITT}" width="{TRIM_B + ANSCHNITT}" height="{ANSCHNITT + 9}" fill="{GRUEN}"/>']
     x, y = ox + 16, oy + 30
     s.append(t(x, y, "Vom ersten Blinken", 7.4, "#1d1d1f", "700"))
     s.append(t(x, y + 9, "zum eigenen Smart-Home-Gerät", 7.4, "#1d1d1f", "700"))
@@ -154,10 +197,17 @@ def main():
     defs = (f'<defs><linearGradient id="verlauf" x1="0" y1="0" x2="0.4" y2="1">'
             f'<stop offset="0" stop-color="{GRUEN}"/><stop offset="1" stop-color="{DUNKEL}"/></linearGradient>'
             '<filter id="schatten" x="-20%" y="-20%" width="140%" height="140%">'
-            '<feDropShadow dx="1.2" dy="2" stdDeviation="1.6" flood-color="#000" flood-opacity="0.45"/></filter></defs>')
+            '<feDropShadow dx="1.2" dy="2" stdDeviation="1.6" flood-color="#000" flood-opacity="0.45"/></filter>'
+            '<filter id="textschatten" x="-10%" y="-30%" width="120%" height="160%">'
+            '<feDropShadow dx="0.4" dy="0.6" stdDeviation="0.8" flood-color="#000" flood-opacity="0.45"/></filter></defs>')
+    if MOTIV.exists():
+        bild_h, bild_v, rfarbe = motiv_vorbereiten(TRIM_B + ANSCHNITT, H)
+    else:
+        bild_h = bild_v = None
+        rfarbe = DUNKEL
     svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}mm" height="{H}mm" viewBox="0 0 {W} {H}" '
            f'font-family="{FONT}">{defs}'
-           f'{rueckseite(hinten_x, oy)}{vorderseite(vorne_x, oy)}{ruecken(ruecken_x, oy, ruecken_b)}</svg>')
+           f'{rueckseite(hinten_x, oy, bild_h)}{vorderseite(vorne_x, oy, bild_v)}{ruecken(ruecken_x, oy, ruecken_b, rfarbe)}</svg>')
     (SATZ / "cover.svg").write_text(svg, encoding="utf-8")
     html = (f'<!DOCTYPE html><html><head><meta charset="utf-8"><style>@page {{ size: {W}mm {H}mm; margin: 0 }}'
             f'html,body {{ margin:0 }} svg {{ display:block }}</style></head><body>{svg}</body></html>')
@@ -179,7 +229,22 @@ def main():
     w.pages[0].scale_to(W / 25.4 * 72, H / 25.4 * 72)
     with open(pdf, "wb") as f:
         w.write(f)
-    print(f"Seiten {seiten}, Rücken {ruecken_b} mm, Cover {W} x {H} mm -> {pdf.name}")
+    vorschau(pdf, W, H, vorne_x)
+    print(f"Seiten {seiten}, Rücken {ruecken_b} mm, Cover {W} x {H} mm -> {pdf.name}"
+          + (" (mit Motiv)" if bild_h else ""))
+
+
+def vorschau(pdf, W, H, vorne_x):
+    """Vorschau des ganzen Covers und Kindle-Cover (Vorderseite ohne Anschnitt) als JPG."""
+    import pypdfium2 as pdfium
+    seite = pdfium.PdfDocument(str(pdf))[0]
+    voll = seite.render(scale=DPI / 72).to_pil().convert("RGB")
+    px = voll.width / W
+    vorne = voll.crop((round(vorne_x * px), round(ANSCHNITT * px), round((vorne_x + TRIM_B) * px),
+                       round((ANSCHNITT + TRIM_H) * px)))
+    vorne.save(SATZ / "Cover-vorne-Kindle.jpg", quality=92)
+    klein = voll.resize((voll.width // 3, voll.height // 3))
+    klein.save(SATZ / "Cover-komplett-Vorschau.jpg", quality=88)
 
 
 if __name__ == "__main__":
