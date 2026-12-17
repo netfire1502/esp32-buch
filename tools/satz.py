@@ -1,4 +1,4 @@
-"""Buchsatz: Manuskript (Markdown-Export) -> gestaltetes PDF im Format 17 x 24 cm.
+"""Buchsatz: Manuskript (Markdown-Export) -> gestaltetes PDF im KDP-Format 6,69 x 9,61 Zoll (16,99 x 24,41 cm).
 
 Aufruf:  python tools/satz.py [satz/manuskript.md]
 Ergebnis: satz/buch.html und satz/ESP32-Grundlagen-und-Praxisbeispiele.pdf
@@ -46,8 +46,8 @@ def bilder(text):
     return re.sub(r"^&#91;image:\s*(.*?)\\?\]\s*$", ersetzen, text, flags=re.M)
 
 CSS = r"""
-/* KDP mit Anschnitt: Endformat 170 x 240 mm + 3,175 mm oben, unten und außen (Bundseite ohne Anschnitt) */
-@page { size: 173.175mm 246.35mm; margin: 21.175mm 19.175mm 23.175mm 18mm;
+/* KDP mit Anschnitt: Endformat 169,926 x 244,094 mm (6,69 x 9,61 Zoll) + 3,175 mm oben, unten und außen (Bundseite ohne Anschnitt) */
+@page { size: 173.101mm 250.444mm; margin: 21.175mm 19.175mm 23.175mm 18mm;
   @bottom-center { content: counter(page); font: 9pt 'Segoe UI', sans-serif; color: #777; } }
 @page :right { margin-left: 18mm; margin-right: 19.175mm; }
 @page :left { margin-left: 19.175mm; margin-right: 18mm; }
@@ -98,7 +98,7 @@ a { color: #1f6f43; text-decoration: none; }
 .toc .unter { padding-left: 5mm; }
 /* Teil-Trennseiten */
 .teilseite { page: teil; background: #1f6f43; color: #fff; margin: 0;
-  padding: 58mm 23mm 0 23mm; height: 246.35mm; box-sizing: border-box; overflow: hidden; }
+  padding: 58mm 23mm 0 23mm; height: 250.444mm; box-sizing: border-box; overflow: hidden; }
 .teilseite .nr { font: 600 13pt 'Segoe UI', sans-serif; letter-spacing: .25em; text-transform: uppercase; opacity: .8; }
 .teilseite h1 { font-size: 34pt; margin: 3mm 0 10mm; }
 .teilseite ul { list-style: none; padding: 0; font: 10.5pt/1.9 'Segoe UI', sans-serif; border-top: 1px solid rgba(255,255,255,.4); padding-top: 4mm; }
@@ -357,7 +357,7 @@ if __name__ == "__main__":
     from pypdf import PdfWriter
     w = PdfWriter(clone_from=str(PDF))
     for seite in w.pages:
-        seite.scale_to(173.175 / 25.4 * 72, 246.35 / 25.4 * 72)
+        seite.scale_to(173.101 / 25.4 * 72, 250.444 / 25.4 * 72)
     with open(PDF, "wb") as f:
         w.write(f)
     import pypdfium2 as pdfium

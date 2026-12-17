@@ -1,7 +1,7 @@
 """Druckfertiges KDP-Cover (Rückseite + Rücken + Vorderseite) als PDF und Vorschau-PNG.
 
 Aufruf: python tools/cover.py   (nach tools/satz.py – die Seitenzahl bestimmt die Rückenbreite)
-KDP-Werte: Taschenbuch 17 x 24 cm, Premiumfarbe 0,0596 mm pro Seite, Anschnitt 3,175 mm.
+KDP-Werte: Taschenbuch 6,69 x 9,61 Zoll, Premiumfarbe 0,0596 mm pro Seite, Anschnitt 3,175 mm.
 """
 import random, subprocess, sys, tempfile, time
 from pathlib import Path
@@ -15,7 +15,7 @@ EDGE = r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
 SATZ = ROOT / "satz"
 BUCH_PDF = SATZ / "ESP32-Grundlagen-und-Praxisbeispiele.pdf"
 # Papierstärke pro Seite (KDP): Premiumfarbe 0,002347 in; Schwarz-Weiß/Standardfarbe weiß 0,002252 in
-TRIM_B, TRIM_H, ANSCHNITT, PRO_SEITE = 170.0, 240.0, 3.175, 0.002347 * 25.4
+TRIM_B, TRIM_H, ANSCHNITT, PRO_SEITE = 6.69 * 25.4, 9.61 * 25.4, 3.175, 0.002347 * 25.4
 GRUEN, DUNKEL, HELL = "#1f6f43", "#14472b", "#cfe3d6"
 FONT = "'Segoe UI', Arial, sans-serif"
 AUTOR = "netfire1502"
