@@ -19,6 +19,29 @@ SATZ = ROOT / "satz"
 PDF = SATZ / "ESP32-Grundlagen-und-Praxisbeispiele.pdf"
 PRJ = {p["nr"]: p for p in PROJEKTE}
 
+# Bildunterschrift (Teiltext) -> Grafikdatei relativ zum Repo
+BILDER = [
+    ("Verdrahtung der Wetterstation", "schaltplan/projekt-1.svg"),
+    ("Verdrahtung des E-Paper", "schaltplan/projekt-6.svg"),
+    ("Verdrahtung des Stromzähler", "schaltplan/projekt-7.svg"),
+    ("Maßstab 1:1", "boards/uebersicht.svg"),
+    ("DevKit V1: was schon", "boards/devkit.svg"),
+    ("Cheap Yellow Display (ESP32-2432S028R)", "boards/cyd.svg"),
+    ("T-Display S3 mit den beiden Tasten", "boards/tdisplay.svg"),
+]
+
+
+def bilder(text):
+    """Ersetzt die Bild-Platzhalter des Markdown-Exports durch Abbildungen."""
+    def ersetzen(m):
+        alt = m.group(1).strip()
+        for teil, datei in BILDER:
+            if teil in alt:
+                return (f'\n<figure><img src="../{datei}" alt="{html.escape(alt)}">'
+                        f'<figcaption>{html.escape(alt)}</figcaption></figure>\n')
+        raise SystemExit(f"Kein Bild für: {alt}")
+    return re.sub(r"^&#91;image:\s*(.*?)\\?\]\s*$", ersetzen, text, flags=re.M)
+
 CSS = r"""
 @page { size: 170mm 240mm; margin: 18mm 16mm 20mm 18mm;
   @bottom-center { content: counter(page); font: 9pt 'Segoe UI', sans-serif; color: #777; } }
@@ -87,7 +110,7 @@ a { color: #1f6f43; text-decoration: none; }
 
 
 def md2html(text):
-    h = markdown.markdown(text, extensions=["tables", "fenced_code", "sane_lists"])
+    h = markdown.markdown(bilder(text), extensions=["tables", "fenced_code", "sane_lists"])
     # Hinweis-Kästen
     h = re.sub(r"<p><strong>(Achtung|Wichtig|Vorsicht)(:?)</strong>", r'<p class="hinweis achtung"><strong>\1\2</strong>', h)
     h = re.sub(r"<p><strong>(Tipp|Faustregel|Hinweis|Strombudget)(:?)</strong>", r'<p class="hinweis tipp"><strong>\1\2</strong>', h)
@@ -118,19 +141,11 @@ def projekt_body(nr, text):
                 i += 1
             out.append(f"\n@@KASTEN{nr}@@\n")
             continue
-        if zeilen[i].startswith("&#91;image:"):
-            alt = re.sub(r"^&#91;image:\s*|\\?\]$", "", zeilen[i]).strip()
-            out.append(f"\n@@BILD{nr}|{alt}@@\n")
-            i += 1
-            continue
         out.append(zeilen[i])
         i += 1
     h = md2html("\n".join(out))
     h = re.sub(r"<p>@@KASTEN(\d+)@@</p>",
                lambda m: f'<img class="kasten" src="../kasten/projekt-{m.group(1)}.svg" alt="Kurzinfo">', h)
-    h = re.sub(r"<p>@@BILD(\d+)\|(.*?)@@</p>",
-               lambda m: f'<figure><img src="../schaltplan/projekt-{m.group(1)}.svg" alt="{m.group(2)}">'
-                         f'<figcaption>{m.group(2)}</figcaption></figure>', h)
     h += (f'<p class="weblink">Code zum Kopieren und Herunterladen: '
           f'<strong>{WEB}/p{nr}</strong></p>')
     return h
