@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 from projekte import PROJEKTE  # noqa: E402
 from grundlagen import KAPITEL  # noqa: E402
+import register  # noqa: E402
 KAP_MIT_CODE = {k['nr'] for k in KAPITEL}
 
 TITEL = "ESP32 Grundlagen und Praxisbeispiele"
@@ -118,6 +119,20 @@ a { color: #1f6f43; text-decoration: none; }
 .warnbox p, .warnbox li { font-size: 10.5pt; }
 .warnbox strong { color: #8e1c1c; }
 .marker { position: absolute; font-size: 2pt; color: #fff; }
+/* Stichwortverzeichnis */
+.register { columns: 2; column-gap: 8mm; font: 8.8pt/1.45 'Segoe UI', sans-serif; }
+.register .bst { font: 700 11pt 'Segoe UI', sans-serif; color: #1f6f43; border-bottom: 1px solid #cfe0d5;
+  margin: 3.5mm 0 1.2mm; break-after: avoid; }
+.register .bst:first-child { margin-top: 0; }
+.register .e { padding-left: 3mm; text-indent: -3mm; break-inside: avoid; }
+.register .e .s { color: #1f6f43; }
+/* Rezensionsbitte */
+.danke { page: leer; height: 200mm; display: flex; flex-direction: column; justify-content: center; text-align: center; }
+.danke .sterne { margin: 0 auto 6mm; align-self: center; }
+.danke .url { white-space: nowrap; }
+.danke h2 { font: 700 22pt 'Segoe UI', sans-serif; color: #1f6f43; margin: 0 0 7mm; }
+.danke p { font-size: 10.5pt; margin: 0 auto 4.5mm; max-width: 112mm; }
+.danke .gruss { font: 600 11pt 'Segoe UI', sans-serif; margin-top: 6mm; }
 """
 
 
@@ -168,7 +183,7 @@ def projekt_body(nr, text):
     return h
 
 
-def bauen(seiten=None, marker=False):
+def bauen(seiten=None, marker=False, reg=None):
     md = (SATZ / "manuskript.md").read_text(encoding="utf-8")
     teile = zerlegen(md)
     toc, body, impressum, warnung = [], [], "", ""
@@ -199,6 +214,18 @@ def bauen(seiten=None, marker=False):
             warnung = (f'<section class="neu warnseite"><div class="warnbox"><div class="kopfzeile">{dreieck}'
                        f'<h2>Achtung!<br>{html.escape(name)}</h2></div>{md2html(text)}</div></section>')
             continue
+        if titel.startswith("Hat dir das Buch gefallen"):
+            stern = ('<path d="M12 1.5l3.1 6.6 7.2.9-5.3 5 1.4 7.1L12 17.6 5.6 21.1 7 14l-5.3-5 7.2-.9z" '
+                     'fill="#f2b705" transform="translate({x} 0)"/>')
+            sterne = (f'<svg class="sterne" width="44mm" height="8.5mm" viewBox="0 0 124 23">'
+                      f'{"".join(stern.format(x=i * 25) for i in range(5))}</svg>')
+            absaetze = md2html(text).replace('<p>Viel Freude', '<p class="gruss">Viel Freude')
+            absaetze = re.sub(r"<strong>(github\.com[^<]*)</strong>", r'<strong class="url">\1</strong>', absaetze)
+            body.append(f'<section class="neu danke">{sterne}<h2>{html.escape(titel)}</h2>{absaetze}</section>')
+            continue
+        if titel == "Über den Autor":
+            body.append(register_html(reg, mk("REG")))
+            toc.append(("haupt", "Stichwortverzeichnis", "REG"))
         if titel == "Impressum":
             impressum = f'<section class="neu impressum"><div>{md2html(text)}</div></section>'
             continue
@@ -256,6 +283,34 @@ def bauen(seiten=None, marker=False):
     return out
 
 
+def register_html(reg, marke):
+    """Zweispaltiges Stichwortverzeichnis, nach Anfangsbuchstaben gruppiert."""
+    def sortkey(e):
+        return e.lower().translate(str.maketrans({"ä": "a", "ö": "o", "ü": "u", "ß": "ss", "²": "2"}))
+    eintraege = sorted((b for b, _ in register.BEGRIFFE), key=sortkey)
+    zeilen, akt = [], None
+    for e in eintraege:
+        if reg is not None and e not in reg:
+            continue
+        b = sortkey(e)[0].upper()
+        b = "0–9" if b.isdigit() else b
+        if b != akt:
+            zeilen.append(f'<div class="bst">{b}</div>')
+            akt = b
+        s = register.bereiche(reg[e]) if reg else "00"
+        zeilen.append(f'<div class="e">{html.escape(e)} <span class="s">{s}</span></div>')
+    return (f'<section class="neu">{marke}<div class="kopf"><div class="marke">Register</div>'
+            f'<h2>Stichwortverzeichnis</h2></div><div class="register">{"".join(zeilen)}</div></section>')
+
+
+def seitentexte(pdf):
+    import pypdfium2 as pdfium
+    d = pdfium.PdfDocument(str(pdf))
+    texte = [register.normalisieren(d[i].get_textpage().get_text_range()) for i in range(len(d))]
+    d.close()
+    return texte
+
+
 def drucken(html_datei, pdf):
     import tempfile, time
     profil = tempfile.mkdtemp(prefix="satz-edge-")
@@ -277,17 +332,25 @@ def seiten_ermitteln(pdf):
     d, gefunden = pdfium.PdfDocument(str(pdf)), {}
     for i in range(len(d)):
         txt = d[i].get_textpage().get_text_range()
-        for key in re.findall(r"@@S(\d{3})@@", txt):
+        for key in re.findall(r"@@S(\w{3})@@", txt):
             gefunden.setdefault(key, i + 1)
     d.close()
     return gefunden
 
 
 if __name__ == "__main__":
-    tmp = SATZ / "_durchgang1.pdf"
+    tmp = SATZ / "_durchgang.pdf"
+    # 1. Seitenzahlen von Kapiteln und Register-Beginn
     drucken(bauen(marker=True), tmp)
     seiten = seiten_ermitteln(tmp)
+    erste = min(v for k, v in seiten.items() if k != "REG")
+    reg = register.ermitteln(seitentexte(tmp), erste, seiten["REG"] - 1)
+    # 2. mit fertigem Register (kann die Seiten danach verschieben)
+    drucken(bauen(marker=True, reg=reg), tmp)
+    seiten = seiten_ermitteln(tmp)
     tmp.unlink()
-    drucken(bauen(seiten=seiten), PDF)
+    drucken(bauen(seiten=seiten, reg=reg), PDF)
     import pypdfium2 as pdfium
-    print(f"{PDF.name}: {len(pdfium.PdfDocument(str(PDF)))} Seiten, {len(seiten)} Einträge im Inhalt")
+    fehlend = [b for b, _ in register.BEGRIFFE if b not in reg]
+    print(f"{PDF.name}: {len(pdfium.PdfDocument(str(PDF)))} Seiten, {len(seiten)} Einträge im Inhalt, "
+          f"{len(reg)} Stichwörter" + (f", ohne Treffer: {fehlend}" if fehlend else ""))
