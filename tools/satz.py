@@ -46,8 +46,11 @@ def bilder(text):
     return re.sub(r"^&#91;image:\s*(.*?)\\?\]\s*$", ersetzen, text, flags=re.M)
 
 CSS = r"""
-@page { size: 170mm 240mm; margin: 18mm 16mm 20mm 18mm;
+/* KDP mit Anschnitt: Endformat 170 x 240 mm + 3,175 mm oben, unten und außen (Bundseite ohne Anschnitt) */
+@page { size: 173.175mm 246.35mm; margin: 21.175mm 19.175mm 23.175mm 18mm;
   @bottom-center { content: counter(page); font: 9pt 'Segoe UI', sans-serif; color: #777; } }
+@page :right { margin-left: 18mm; margin-right: 19.175mm; }
+@page :left { margin-left: 19.175mm; margin-right: 18mm; }
 @page leer { @bottom-center { content: none; } }
 @page teil { margin: 0; @bottom-center { content: none; } }
 html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
@@ -95,7 +98,7 @@ a { color: #1f6f43; text-decoration: none; }
 .toc .unter { padding-left: 5mm; }
 /* Teil-Trennseiten */
 .teilseite { page: teil; background: #1f6f43; color: #fff; margin: 0;
-  padding: 55mm 20mm 0 20mm; height: 240mm; box-sizing: border-box; overflow: hidden; }
+  padding: 58mm 23mm 0 23mm; height: 246.35mm; box-sizing: border-box; overflow: hidden; }
 .teilseite .nr { font: 600 13pt 'Segoe UI', sans-serif; letter-spacing: .25em; text-transform: uppercase; opacity: .8; }
 .teilseite h1 { font-size: 34pt; margin: 3mm 0 10mm; }
 .teilseite ul { list-style: none; padding: 0; font: 10.5pt/1.9 'Segoe UI', sans-serif; border-top: 1px solid rgba(255,255,255,.4); padding-top: 4mm; }
@@ -350,6 +353,13 @@ if __name__ == "__main__":
     seiten = seiten_ermitteln(tmp)
     tmp.unlink()
     drucken(bauen(seiten=seiten, reg=reg), PDF)
+    # Edge rundet das Seitenformat; alle Seiten auf das exakte KDP-Maß mit Anschnitt bringen
+    from pypdf import PdfWriter
+    w = PdfWriter(clone_from=str(PDF))
+    for seite in w.pages:
+        seite.scale_to(173.175 / 25.4 * 72, 246.35 / 25.4 * 72)
+    with open(PDF, "wb") as f:
+        w.write(f)
     import pypdfium2 as pdfium
     fehlend = [b for b, _ in register.BEGRIFFE if b not in reg]
     print(f"{PDF.name}: {len(pdfium.PdfDocument(str(PDF)))} Seiten, {len(seiten)} Einträge im Inhalt, "
